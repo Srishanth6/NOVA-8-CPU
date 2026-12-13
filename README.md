@@ -8,6 +8,11 @@ simulation (Icarus Verilog + GTKWave), and synthesis is checked with Yosys using
 generic gate library. A small Python assembler turns `.asm` files into hex files
 for the ROM.
 
+This is NOVA-8 Eco, the low-power version of v1: same ISA, same programs, same
+cycle counts, plus a memory address register, clock gating, a clocked RAM read
+and ALU operand isolation. See [NOVA-8 Eco](#nova-8-eco) below and
+[docs/ECO_RESULTS.md](docs/ECO_RESULTS.md).
+
 ## Architecture (v1)
 
 - 8-bit datapath, multi-cycle, Harvard (separate instruction ROM and data RAM)
@@ -43,12 +48,13 @@ Quick opcode list:
 
 | Path            | Contents |
 |-----------------|----------|
-| `rtl/`          | synthesizable Verilog, one module per file (`alu`, `reg_file`, `pc`, `ir`, `instr_rom`, `data_ram`, `control_unit`, `nova8_top`) |
+| `rtl/`          | synthesizable Verilog, one module per file (`alu`, `reg_file`, `pc`, `ir`, `instr_rom`, `data_ram`, `control_unit`, `clock_gate`, `nova8_top`) |
 | `tb/`           | self-checking testbenches `tb_<module>.v`, plus `tb_cpu_programs.v`, `tb_gls.v` (gate-level) and `rom_test.hex` |
 | `programs/`     | test programs (`.asm`) and assembled `.hex` files; `program.hex` is what the ROM loads by default |
 | `sim/`          | compiled sims (`.vvp`), VCD dumps, logs (`tb_<name>.log`) and gate netlists, not in git |
 | `synth/`        | Yosys scripts `synth.ys` and `gls.ys`, raw reports and `report.md` |
-| `docs/`         | architecture and ISA documentation |
+| `docs/`         | architecture and ISA documentation, Eco results, `screenshots/` |
+| `eco/`          | Eco measurement scripts (toggle counting, activity testbench, results per step) |
 | `results/`      | my own saved simulation logs, synthesis outputs and GTKWave screenshots |
 | `assembler.py`  | the NOVA-8 assembler |
 | `run.ps1`       | build script for Windows PowerShell |
@@ -195,7 +201,10 @@ from the second reset).
 | `branch` | 11 flag/branch tests (taken and not taken for each condition, AND keeps C, LDI keeps flags, V flag); results at RAM 0x50-0x5A, all must be 01 | 140 |
 | `misc` | what the others don't cover: NOP, a backwards JMP, NOT/SHL flags, an LD/ST round trip, V kept through AND/OR/XOR/NOT; results at RAM 0x80-0x89 and 0x90-0x91 | 168 |
 
-## Simulation and verification results
+## Simulation and verification results (v1)
+
+These are the v1 numbers. The Eco numbers are in the [NOVA-8 Eco](#nova-8-eco)
+section.
 
 All unit testbenches, whole-CPU program tests and gate-level lockstep simulations
 passed with Icarus Verilog 12.0 (`iverilog -g2012` / `vvp`) and Yosys. Full logs
@@ -237,7 +246,7 @@ Full-CPU waveform (`smoke.hex`):
 
 ![NOVA-8 full CPU simulation waveform](results/wave_nova8_top.png)
 
-## Synthesis results
+## Synthesis results (v1)
 
 From [`synth/report.md`](synth/report.md) (Yosys 0.71, generic gates,
 `programs/program.hex` = smoke test in the ROM):
@@ -281,16 +290,52 @@ The RAM is the first thing to fix in NOVA-8 Eco.
 - [x] 9. Assembler
 - [x] 10. Synthesis report
 - [x] 11. Documentation
+- [x] 12. NOVA-8 Eco (low power)
 
-## Planned next: NOVA-8 Eco (not started)
+## NOVA-8 Eco
 
-A low-power version of the same CPU. Ideas:
-- clock gating for the register file and for units that are not used in a state
-- operand isolation on the ALU so its inputs don't toggle when the result isn't used
-- fewer register writes
-- a RAM with synchronous read, so it can map to a real RAM block instead of flip-flops
+Low-power version of v1, done one step at a time (one commit each), with all
+tests and the gate-level sim re-run after every step:
 
-To compare v1 and Eco: toggle counts from the VCD files and Yosys cell counts.
+1. **MAR** (`mar`, `mar_load`): the RAM address only changes for LD/ST. Before,
+   every new instruction changed `imm8` and the whole 256:1 RAM read mux switched.
+2. **Clock gating** (`rtl/clock_gate.v`, no latch, enable sampled on the falling
+   edge): the core clock stops in HALT, the RAM only gets a clock for LD/ST.
+   To leave HALT, hold `rst` for 2 clocks.
+3. **Clocked RAM read** with a read enable. The RAM output register replaces
+   `mdr`, so the RAM can map to a real RAM block. LD is still 4 cycles.
+4. **ALU operand isolation**: `opa`/`opb`/`opc` are loaded only for MOV/LDI/ALU
+   ops, on their own gated clock, so the ALU doesn't switch for LD/ST/JMP/BR.
+
+Tried and dropped (it made things worse or changed nothing): another FSM state
+encoding, and a RAM depth parameter.
+
+Results, v1 -> Eco (Yosys 0.52, Icarus 12, 400-cycle window per program,
+gate-level netlist):
+
+| | v1 | Eco |
+|---|---:|---:|
+| testbench checks | 252 pass | 278 pass |
+| gate-level mismatches (7 programs) | 0 | 0 |
+| cycles to HLT | 71 ... 344 | same |
+| cells / FFs (generic, hierarchy) | 5347 / 2127 | 5386 / 2158 |
+| data_ram on ice40 | 4042 cells | 47 cells (1 block RAM) |
+| toggles, all 7 programs | 250998 | 111629 (-55.5%) |
+| RAM toggles, all 7 programs | 184864 | 52463 (-71.6%) |
+| FF clock edges, all 7 programs | 5955600 | 230920 (-96.1%) |
+
+Toggles and clock edges are a relative proxy for power, not mW: there is no
+cell library or capacitance behind them. The full tables, the per-step numbers
+and what each step costs are in [docs/ECO_RESULTS.md](docs/ECO_RESULTS.md).
+
+![NOVA-8 Eco waveform, memcopy](docs/screenshots/eco_waveform_memcopy.png)
+
+![v1 vs Eco](docs/screenshots/eco_before_after.png)
+
+To measure again: `sh eco/measure.sh <tag>` (runs `make test`, `make gls`, the
+synthesis and the activity runs, writes `eco/results/<tag>.md`), then
+`python3 eco/make_figures.py --tag <tag>` for the pictures. These need Linux
+(or WSL) with iverilog, yosys and python3 + matplotlib.
 
 ## Known limitations of v1
 

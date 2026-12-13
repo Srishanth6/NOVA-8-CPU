@@ -17,7 +17,10 @@ Files:
 - make_ram_init.py   random RAM preload (seed 8) -> ram_init.hex
 - add_ram_init.py    adds the same preload to a gate netlist (sim only)
 - synth_flat_prog.sh flattened synth with a given program in the ROM
+- make_figures.py    pictures for docs/screenshots/ (waveform, test summary, v1 vs Eco bars)
 - whatif/            two throwaway RAM modules used only for synthesis what-ifs
-- results/           one results file per Eco step
+- results/           one results file per Eco step (v1_baseline, step1..step4), plus the
+                     two tries that were not kept (step4a without its own clock gate,
+                     try_fsm_encoding)
 
 Toggle counts are a relative proxy. Not power in mW.

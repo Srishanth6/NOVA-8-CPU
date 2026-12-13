@@ -56,3 +56,10 @@ called `$readmemh`. Icarus runs these in order, so simulation was correct, but
 Yosys applied the zero fill *after* the file, so the synthesized ROM was all
 NOPs (0 cells). The loop is gone; `assembler.py` now pads every hex file to
 256 words instead.
+
+## NOVA-8 Eco
+
+The tables above are v1 (Yosys 0.71). The Eco numbers (Yosys 0.52, v1
+re-measured with the same version for a fair comparison) are in
+[`../docs/ECO_RESULTS.md`](../docs/ECO_RESULTS.md) and `../eco/results/`.
+The raw `nova8_*.txt` files in this folder were not regenerated.
