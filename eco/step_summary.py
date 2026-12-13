@@ -86,8 +86,10 @@ cg_ff = 0
 if "clock_gate" in blocks:
     n_inst = int(re.search(r"^\s+clock_gate\s+(\d+)", hier, re.M).group(1))
     cg_ff = ffs(blocks["clock_gate"]) * n_inst
-core_ff = ffs(hier) - ram_ff - cg_ff
-w(f"FFs per clock: core {core_ff}, RAM {ram_ff}, clock gates {cg_ff} (on clk)\n")
+# ALU operand registers opa/opb/opc (8+8+4) on gclk_opr, if that gate exists
+opr_ff = 20 if "gclk_opr" in open("rtl/nova8_top.v").read() else 0
+core_ff = ffs(hier) - ram_ff - cg_ff - opr_ff
+w(f"FFs per clock: core {core_ff}, RAM {ram_ff}, ALU operands {opr_ff}, clock gates {cg_ff} (on clk)\n")
 
 # activity
 w("## Activity (400-cycle window, gate-level netlist with RAM preloaded)\n")
@@ -110,7 +112,8 @@ for p in PROGS:
     rtxt = open(f"eco/toggles/rtl_{p}.txt").read()
     rtot = int(re.search(r"^TOTAL\s+\d+\s+\d+\s+\d+\s+(\d+)", rtxt, re.M).group(1))
     ec, er, ek = val(L, "EDGES_CORE"), val(L, "EDGES_RAM"), val(L, "EDGES_CLK")
-    delivered = core_ff * ec + ram_ff * er + cg_ff * ek
+    eo = val(L, "EDGES_OPR") or 0
+    delivered = core_ff * ec + ram_ff * er + cg_ff * ek + opr_ff * eo
     a = open(f"eco/logs/trace_rtlinit_{p}.txt").read()
     b = open(f"eco/logs/trace_gate_{p}.txt").read()
     same = "same" if a == b and a else "DIFFERENT"

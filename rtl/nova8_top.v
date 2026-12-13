@@ -27,6 +27,14 @@
 // place of mdr. mdr_load is used as the RAM read enable.
 // Leaving HALT: hold rst for at least 2 clocks, because the gate only
 // looks at rst on a falling edge.
+//   gclk_opr   clocks the ALU operand registers opa/opb/opc, only in DECODE
+//              of MOV/LDI/ALU ops (opr_load) or in reset.
+//
+// Eco operand isolation: the ALU works on opa/opb/opc instead of the live
+// register file outputs, so it only switches for MOV/LDI/ALU instructions.
+// Before, every register write and every new instruction (LD, ST, JMP...)
+// also went through the ALU logic for nothing. No cycle change: the
+// operands are loaded at the end of DECODE and used in EXECUTE as before.
 //   WRITEBACK writes alu_out or the RAM r_data into rd
 //   JMP / BR load imm8 into the PC
 //
@@ -48,7 +56,7 @@ module nova8_top #(
     // control signals
     wire [2:0] state;
     wire       ir_load, pc_inc, pc_load, reg_we, flags_we;
-    wire       alu_load, mem_we, mdr_load, mar_load, alu_b_sel, wb_sel;
+    wire       alu_load, mem_we, mdr_load, mar_load, opr_load, alu_b_sel, wb_sel;
 
     // datapath wires
     wire [15:0] rom_data;
@@ -63,14 +71,17 @@ module nova8_top #(
     wire [7:0]  wb_data;
 
     // gated clocks
-    wire        gclk_core, gclk_ram;
+    wire        gclk_core, gclk_ram, gclk_opr;
     wire        core_en = ~halted | rst;
     wire        ram_en  = mem_we | mdr_load;
+    wire        opr_en  = opr_load | rst;
 
     // small internal registers
     reg  [3:0]  flags;    // {Z, C, N, V}
     reg  [7:0]  alu_out;  // ALU result, held for WRITEBACK
     reg  [7:0]  mar;      // memory address register, loaded in DECODE of LD/ST
+    reg  [7:0]  opa, opb; // ALU operands, loaded in DECODE of MOV/LDI/ALU
+    reg  [3:0]  opc;      // ALU op, same time
 
     clock_gate u_cg_core (
         .clk  (clk),
@@ -82,6 +93,12 @@ module nova8_top #(
         .clk  (clk),
         .en   (ram_en),
         .gclk (gclk_ram)
+    );
+
+    clock_gate u_cg_opr (
+        .clk  (clk),
+        .en   (opr_en),
+        .gclk (gclk_opr)
     );
 
     pc u_pc (
@@ -126,6 +143,7 @@ module nova8_top #(
         .mem_we    (mem_we),
         .mdr_load  (mdr_load),
         .mar_load  (mar_load),
+        .opr_load  (opr_load),
         .alu_b_sel (alu_b_sel),
         .wb_sel    (wb_sel),
         .halted    (halted)
@@ -146,9 +164,9 @@ module nova8_top #(
     assign alu_b = alu_b_sel ? imm8 : rs_val;
 
     alu u_alu (
-        .alu_op    (opcode),
-        .a         (rd_val),
-        .b         (alu_b),
+        .alu_op    (opc),
+        .a         (opa),
+        .b         (opb),
         .flags_in  (flags),
         .result    (alu_result),
         .flags_out (alu_flags)
@@ -172,6 +190,19 @@ module nova8_top #(
             if (flags_we) flags   <= alu_flags;
             if (alu_load) alu_out <= alu_result;
             if (mar_load) mar     <= imm8;
+        end
+    end
+
+    // ALU operand registers, on their own gated clock (opr_load or rst)
+    always @(posedge gclk_opr) begin
+        if (rst) begin
+            opa <= 8'h00;
+            opb <= 8'h00;
+            opc <= 4'h0;
+        end else begin
+            opa <= rd_val;
+            opb <= alu_b;
+            opc <= opcode;
         end
     end
 

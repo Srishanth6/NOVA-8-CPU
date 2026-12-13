@@ -16,8 +16,9 @@
 // Strobes are printed as one hex byte per state, bits
 //   {ir_load, pc_inc, pc_load, reg_we, flags_we, alu_load, mem_we, mdr_load}
 //
-// mar_load (Eco) is checked on its own by check_mar: it must be 1 only in
-// DECODE of LD/ST, and 0 in every other state and for every other opcode.
+// The Eco strobes are checked on their own by check_mar: mar_load must be
+// 1 only in DECODE of LD/ST, opr_load only in DECODE of MOV/LDI/ALU ops,
+// and both 0 in every other state and for every other opcode.
 
 module tb_control_unit;
 
@@ -29,7 +30,7 @@ module tb_control_unit;
 
     wire [2:0] state;
     wire       ir_load, pc_inc, pc_load, reg_we, flags_we, alu_load, mem_we, mdr_load;
-    wire       mar_load;
+    wire       mar_load, opr_load;
     wire       alu_b_sel, wb_sel, halted;
 
     localparam [2:0] F = 3'd0, D = 3'd1, E = 3'd2, M = 3'd3, W = 3'd4, H = 3'd5;
@@ -66,6 +67,7 @@ module tb_control_unit;
         .mem_we    (mem_we),
         .mdr_load  (mdr_load),
         .mar_load  (mar_load),
+        .opr_load  (opr_load),
         .alu_b_sel (alu_b_sel),
         .wb_sel    (wb_sel),
         .halted    (halted)
@@ -126,12 +128,13 @@ module tb_control_unit;
     endtask
 
     // Run one instruction (called in FETCH just after a falling edge) and
-    // look at mar_load in every state until the FSM is back in FETCH.
-    // The stale opcode during FETCH is LD, so a FETCH that wrongly looks at
-    // the opcode would set mar_load there.
+    // look at mar_load / opr_load in every state until the FSM is back in
+    // FETCH. The stale opcode during FETCH is LD, so a FETCH that wrongly
+    // looks at the opcode would set mar_load there.
     task check_mar;
         input [3:0]      t_op;
         input            exp_dec;  // expected mar_load in DECODE
+        input            exp_opr;  // expected opr_load in DECODE
         input [8*28-1:0] name;
         reg              bad;
         integer          k;
@@ -141,27 +144,27 @@ module tb_control_unit;
             cond   = 2'b00;
             flags  = 4'b0000;
             #1;
-            if (state !== F || mar_load !== 1'b0) bad = 1'b1;
+            if (state !== F || mar_load !== 1'b0 || opr_load !== 1'b0) bad = 1'b1;
             @(posedge clk);
             #1;
             opcode = t_op;
             @(negedge clk);
             #1;
-            if (state !== D || mar_load !== exp_dec) bad = 1'b1;
+            if (state !== D || mar_load !== exp_dec || opr_load !== exp_opr) bad = 1'b1;
             @(negedge clk);
             // EXECUTE / MEMORY / WRITEBACK, at most 2 more states
             for (k = 0; k < 2 && state !== F; k = k + 1) begin
                 #1;
-                if (mar_load !== 1'b0) bad = 1'b1;
+                if (mar_load !== 1'b0 || opr_load !== 1'b0) bad = 1'b1;
                 @(negedge clk);
             end
             if (state !== F) bad = 1'b1;
             if (!bad) begin
                 pass_count = pass_count + 1;
-                $display("PASS  %0s : mar_load ok", name);
+                $display("PASS  %0s : mar_load/opr_load ok", name);
             end else begin
                 fail_count = fail_count + 1;
-                $display("FAIL  %0s : mar_load wrong (state=%0d)", name, state);
+                $display("FAIL  %0s : mar_load/opr_load wrong (state=%0d)", name, state);
             end
         end
     endtask
@@ -266,15 +269,17 @@ module tb_control_unit;
                   {SB_FETCH, SB_NONE, SB_NONE, SB_NONE, SB_NONE},        4, "BRNZ Z=1 not taken");
 
         // mar_load: only DECODE of LD (B) and ST (C)
-        check_mar(4'h0, 1'b0, "mar_load NOP");
-        check_mar(4'h1, 1'b0, "mar_load MOV");
-        check_mar(4'h2, 1'b0, "mar_load LDI");
-        check_mar(4'h3, 1'b0, "mar_load ADD");
-        check_mar(4'hA, 1'b0, "mar_load SHR");
-        check_mar(4'hB, 1'b1, "mar_load LD");
-        check_mar(4'hC, 1'b1, "mar_load ST");
-        check_mar(4'hD, 1'b0, "mar_load JMP");
-        check_mar(4'hE, 1'b0, "mar_load BR");
+        // opr_load: only DECODE of MOV, LDI and the ALU ops (1 to A)
+        //       op    mar   opr
+        check_mar(4'h0, 1'b0, 1'b0, "decode strobes NOP");
+        check_mar(4'h1, 1'b0, 1'b1, "decode strobes MOV");
+        check_mar(4'h2, 1'b0, 1'b1, "decode strobes LDI");
+        check_mar(4'h3, 1'b0, 1'b1, "decode strobes ADD");
+        check_mar(4'hA, 1'b0, 1'b1, "decode strobes SHR");
+        check_mar(4'hB, 1'b1, 1'b0, "decode strobes LD");
+        check_mar(4'hC, 1'b1, 1'b0, "decode strobes ST");
+        check_mar(4'hD, 1'b0, 1'b0, "decode strobes JMP");
+        check_mar(4'hE, 1'b0, 1'b0, "decode strobes BR");
 
         // reset in the middle of an instruction goes back to FETCH
         opcode = 4'h3;
@@ -296,6 +301,7 @@ module tb_control_unit;
         check_bit(ir_load | pc_inc, 1'b0, "no fetch while halted");
         check_bit(|strobes, 1'b0, "no strobes while halted");
         check_bit(mar_load, 1'b0, "no mar_load while halted");
+        check_bit(opr_load, 1'b0, "no opr_load while halted");
 
         rst = 1;
         @(negedge clk);

@@ -17,6 +17,7 @@ R=""
 for f in rtl/*.v; do R="$R read_verilog $f;"; done
 # Eco step 2 adds gated clocks; tb_activity.v then counts their edges too
 G=""; [ -f rtl/clock_gate.v ] && G="-DGATED"
+grep -q gclk_opr rtl/nova8_top.v && G="$G -DOPRGATE"
 
 val() { grep "^$1 " "$2" | awk '{print $2}'; }
 

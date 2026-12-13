@@ -40,6 +40,7 @@ module control_unit (
     output reg        mem_we,
     output reg        mdr_load,  // Eco: now the RAM read enable (no mdr reg any more)
     output reg        mar_load,  // RAM address register, LD/ST only
+    output reg        opr_load,  // ALU operand registers, MOV/LDI/ALU only
 
     output wire       alu_b_sel, // 0 = rs, 1 = imm8
     output wire       wb_sel,    // 0 = alu_out, 1 = RAM r_data
@@ -120,6 +121,7 @@ module control_unit (
         mem_we   = 1'b0;
         mdr_load = 1'b0;
         mar_load = 1'b0;
+        opr_load = 1'b0;
 
         case (state)
             S_FETCH: begin
@@ -128,6 +130,7 @@ module control_unit (
             end
             S_DECODE: begin
                 mar_load = (opcode == OP_LD) || (opcode == OP_ST);
+                opr_load = is_reg_op;
             end
             S_EXECUTE: begin
                 alu_load = is_reg_op;

@@ -65,6 +65,10 @@ module tb_activity;
     always @(posedge dut.gclk_core) if (counting) edges_core = edges_core + 1;
     always @(posedge dut.gclk_ram)  if (counting) edges_ram  = edges_ram + 1;
 `endif
+    integer edges_opr = 0;
+`ifdef OPRGATE
+    always @(posedge dut.gclk_opr)  if (counting) edges_opr  = edges_opr + 1;
+`endif
     integer en_ir, en_pc, en_rf, en_flags, en_alu, en_mdr, en_ram, st_change;
     reg [2:0] last_state;
 
@@ -108,6 +112,7 @@ module tb_activity;
 `ifdef GATED
         $display("EDGES_CORE %0d", edges_core);
         $display("EDGES_RAM %0d", edges_ram);
+        $display("EDGES_OPR %0d", edges_opr);
 `else
         $display("EDGES_CORE %0d", edges_clk);
         $display("EDGES_RAM %0d", edges_clk);
