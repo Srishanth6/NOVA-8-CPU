@@ -22,7 +22,7 @@ param(
 
 Set-Location $PSScriptRoot
 $units = @("alu", "reg_file", "pc", "ir", "instr_rom", "data_ram", "control_unit",
-           "nova8_top", "cpu_programs")
+           "clock_gate", "nova8_top", "cpu_programs")
 $rtlModules = @(Get-ChildItem rtl/*.v | ForEach-Object { $_.BaseName })
 $yosys = if ($env:YOSYS) { $env:YOSYS } else { "yosys" }
 

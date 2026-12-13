@@ -21,7 +21,7 @@ IVERILOG = iverilog -g2012 -Wall
 YOSYS ?= yosys
 # python on Windows; python3 on Linux if python is not on PATH
 PYTHON ?= $(shell command -v python >/dev/null 2>&1 && echo python || echo python3)
-UNITS = alu reg_file pc ir instr_rom data_ram control_unit nova8_top cpu_programs
+UNITS = alu reg_file pc ir instr_rom data_ram control_unit clock_gate nova8_top cpu_programs
 RTL_MODULES = $(basename $(notdir $(wildcard rtl/*.v)))
 PROGS = $(basename $(notdir $(wildcard programs/*.asm)))
 GLS_PROGS = $(if $(filter all,$(P)),$(PROGS),$(P))

@@ -44,6 +44,8 @@ module tb_nova8_top;
         end
     endtask
 
+    integer cycles2;
+
     // print every register write and RAM write while the program runs
     always @(posedge clk) begin
         if (!rst && dut.reg_we)
@@ -83,6 +85,23 @@ module tb_nova8_top;
         check(dut.u_ram.mem[16], 8'h08, "RAM[10]");
         check({4'h0, dut.flags}, 8'h08, "flags ZCNV = 1000");
         check(pc_out,            8'h0D, "PC after HLT");
+
+        // Eco: the core clock is stopped in HALT. A reset (held for 2
+        // clocks) must wake it up, and the program must run the same again.
+        repeat (5) @(negedge clk);
+        check(pc_out,            8'h0D, "PC still 0D, clock stopped");
+        rst = 1;
+        @(negedge clk);
+        @(negedge clk);
+        rst = 0;
+        check(pc_out,            8'h00, "PC = 00 after reset");
+        cycles2 = 0;
+        while (!halted && cycles2 < 2000) begin
+            @(negedge clk);
+            cycles2 = cycles2 + 1;
+        end
+        check(cycles2,           cycles, "same cycles on 2nd run");
+        check(dut.u_rf.r0,       8'h08, "R0 after 2nd run");
 
         $display("------------------------------------------");
         $display("SUMMARY tb_nova8_top: %0d passed, %0d failed", pass_count, fail_count);

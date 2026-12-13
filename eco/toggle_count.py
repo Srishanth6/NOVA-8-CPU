@@ -3,7 +3,8 @@
 toggle_count.py - count signal toggles in a VCD file (NOVA-8 Eco baseline)
 
 A toggle is one bit going 0->1 or 1->0. Changes from/to x or z are NOT
-counted (the RAM starts as x because it has no reset). The clock is skipped.
+counted (the RAM starts as x because it has no reset). Clocks (clk and the
+Eco gated clocks gclk*) are skipped, they are counted as clock edges instead.
 
 This is a RELATIVE switching-activity proxy only. It is not power in mW:
 there is no cell library, no capacitance, no voltage, and every net counts
@@ -230,8 +231,9 @@ def main():
     allvars = []
     for code, lst in names.items():
         for full, sc in lst:
-            if full.split(".")[-1] == "clk":
-                continue
+            leaf = full.split(".")[-1]
+            if leaf == "clk" or leaf.startswith("gclk"):
+                continue  # clocks are counted as clock edges, not toggles
             allvars.append((full, sc, code))
 
     # Icarus gives every scope its own copy of a port, so the same wire is

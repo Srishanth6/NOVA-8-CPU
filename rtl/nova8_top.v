@@ -14,6 +14,15 @@
 // Eco: the RAM address comes from mar instead of straight from imm8, so the
 // big 256:1 RAM read mux only switches for LD/ST and not on every new
 // instruction (JMP targets, LDI values etc. used to wiggle it).
+//
+// Eco clock gating (rtl/clock_gate.v):
+//   gclk_core  clocks every register except the RAM. It stops in HALT,
+//              so a halted CPU gets no clock edges at all. rst opens the
+//              gate again (reset is synchronous, so it needs edges).
+//   gclk_ram   clocks the 2048 RAM flip-flops, only in the cycle of a ST
+//              (mem_we = 1 for the whole MEMORY cycle).
+// Leaving HALT: hold rst for at least 2 clocks, because the gate only
+// looks at rst on a falling edge.
 //   WRITEBACK writes alu_out or mdr into rd
 //   JMP / BR load imm8 into the PC
 //
@@ -49,14 +58,30 @@ module nova8_top #(
     wire [7:0]  ram_rdata;
     wire [7:0]  wb_data;
 
+    // gated clocks
+    wire        gclk_core, gclk_ram;
+    wire        core_en = ~halted | rst;
+
     // small internal registers
     reg  [3:0]  flags;    // {Z, C, N, V}
     reg  [7:0]  alu_out;  // ALU result, held for WRITEBACK
     reg  [7:0]  mdr;      // memory data register, held for WRITEBACK
     reg  [7:0]  mar;      // memory address register, loaded in DECODE of LD/ST
 
+    clock_gate u_cg_core (
+        .clk  (clk),
+        .en   (core_en),
+        .gclk (gclk_core)
+    );
+
+    clock_gate u_cg_ram (
+        .clk  (clk),
+        .en   (mem_we),
+        .gclk (gclk_ram)
+    );
+
     pc u_pc (
-        .clk     (clk),
+        .clk     (gclk_core),
         .rst     (rst),
         .pc_load (pc_load),
         .pc_inc  (pc_inc),
@@ -70,7 +95,7 @@ module nova8_top #(
     );
 
     ir u_ir (
-        .clk     (clk),
+        .clk     (gclk_core),
         .rst     (rst),
         .ir_load (ir_load),
         .ir_in   (rom_data),
@@ -82,7 +107,7 @@ module nova8_top #(
     );
 
     control_unit u_ctrl (
-        .clk       (clk),
+        .clk       (gclk_core),
         .rst       (rst),
         .opcode    (opcode),
         .cond      (rs),
@@ -103,7 +128,7 @@ module nova8_top #(
     );
 
     reg_file u_rf (
-        .clk    (clk),
+        .clk    (gclk_core),
         .rst    (rst),
         .w_en   (reg_we),
         .w_addr (rd),
@@ -126,14 +151,14 @@ module nova8_top #(
     );
 
     data_ram u_ram (
-        .clk    (clk),
+        .clk    (gclk_ram),
         .w_en   (mem_we),
         .addr   (mar),
         .w_data (rd_val),
         .r_data (ram_rdata)
     );
 
-    always @(posedge clk) begin
+    always @(posedge gclk_core) begin
         if (rst) begin
             flags   <= 4'b0000;
             alu_out <= 8'h00;
