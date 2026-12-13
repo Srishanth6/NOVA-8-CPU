@@ -16,8 +16,8 @@
 //              (register reads are combinational, used in EXECUTE / MEMORY)
 //              LD/ST: MAR <= imm8, so the RAM address only moves for LD/ST
 //   EXECUTE    ALU result -> alu_out (and flags for ALU ops), or PC <= target
-//   MEMORY     LD: mdr <= RAM[addr]   ST: RAM[addr] <= rd
-//   WRITEBACK  rd <= alu_out or mdr
+//   MEMORY     LD: RAM read (r_data <= RAM[addr])   ST: RAM[addr] <= rd
+//   WRITEBACK  rd <= alu_out or RAM r_data
 //
 // The opcode comes from the IR, so it is only valid from DECODE onwards.
 // FETCH never looks at it.
@@ -38,11 +38,11 @@ module control_unit (
     output reg        flags_we,
     output reg        alu_load,
     output reg        mem_we,
-    output reg        mdr_load,
+    output reg        mdr_load,  // Eco: now the RAM read enable (no mdr reg any more)
     output reg        mar_load,  // RAM address register, LD/ST only
 
     output wire       alu_b_sel, // 0 = rs, 1 = imm8
-    output wire       wb_sel,    // 0 = alu_out, 1 = mdr
+    output wire       wb_sel,    // 0 = alu_out, 1 = RAM r_data
     output wire       halted
 );
 

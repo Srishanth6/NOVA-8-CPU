@@ -8,8 +8,8 @@
 //   ALU a = R[rd], b = R[rs] or imm8 (LDI)
 //   EXECUTE latches the ALU result in alu_out (and the flags for ALU ops)
 //   DECODE  LD/ST copy imm8 into mar (memory address register)
-//   MEMORY  uses mar as the RAM address: LD latches RAM data in mdr,
-//           ST writes R[rd] to RAM
+//   MEMORY  uses mar as the RAM address: LD does a clocked RAM read
+//           (r_data is ready in WRITEBACK), ST writes R[rd] to RAM
 //
 // Eco: the RAM address comes from mar instead of straight from imm8, so the
 // big 256:1 RAM read mux only switches for LD/ST and not on every new
@@ -19,11 +19,15 @@
 //   gclk_core  clocks every register except the RAM. It stops in HALT,
 //              so a halted CPU gets no clock edges at all. rst opens the
 //              gate again (reset is synchronous, so it needs edges).
-//   gclk_ram   clocks the 2048 RAM flip-flops, only in the cycle of a ST
-//              (mem_we = 1 for the whole MEMORY cycle).
+//   gclk_ram   clocks the RAM, only in the MEMORY cycle of a ST (write)
+//              or a LD (clocked read), mem_we / mdr_load are 1 for that
+//              whole cycle.
+//
+// Eco: the RAM read is clocked, and the RAM output register takes the
+// place of mdr. mdr_load is used as the RAM read enable.
 // Leaving HALT: hold rst for at least 2 clocks, because the gate only
 // looks at rst on a falling edge.
-//   WRITEBACK writes alu_out or mdr into rd
+//   WRITEBACK writes alu_out or the RAM r_data into rd
 //   JMP / BR load imm8 into the PC
 //
 // The RAM write bus is brought out as outputs so synthesis can't
@@ -61,11 +65,11 @@ module nova8_top #(
     // gated clocks
     wire        gclk_core, gclk_ram;
     wire        core_en = ~halted | rst;
+    wire        ram_en  = mem_we | mdr_load;
 
     // small internal registers
     reg  [3:0]  flags;    // {Z, C, N, V}
     reg  [7:0]  alu_out;  // ALU result, held for WRITEBACK
-    reg  [7:0]  mdr;      // memory data register, held for WRITEBACK
     reg  [7:0]  mar;      // memory address register, loaded in DECODE of LD/ST
 
     clock_gate u_cg_core (
@@ -76,7 +80,7 @@ module nova8_top #(
 
     clock_gate u_cg_ram (
         .clk  (clk),
-        .en   (mem_we),
+        .en   (ram_en),
         .gclk (gclk_ram)
     );
 
@@ -153,6 +157,7 @@ module nova8_top #(
     data_ram u_ram (
         .clk    (gclk_ram),
         .w_en   (mem_we),
+        .r_en   (mdr_load),
         .addr   (mar),
         .w_data (rd_val),
         .r_data (ram_rdata)
@@ -162,17 +167,15 @@ module nova8_top #(
         if (rst) begin
             flags   <= 4'b0000;
             alu_out <= 8'h00;
-            mdr     <= 8'h00;
             mar     <= 8'h00;
         end else begin
             if (flags_we) flags   <= alu_flags;
             if (alu_load) alu_out <= alu_result;
-            if (mdr_load) mdr     <= ram_rdata;
             if (mar_load) mar     <= imm8;
         end
     end
 
-    assign wb_data = wb_sel ? mdr : alu_out;
+    assign wb_data = wb_sel ? ram_rdata : alu_out;
 
     assign ram_we    = mem_we;
     assign ram_addr  = mar;
