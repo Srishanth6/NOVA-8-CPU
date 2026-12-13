@@ -3,3 +3,7 @@ sim/*
 *.vvp
 *.vcd
 __pycache__/
+eco/vcd/
+eco/logs/
+eco/toggles/
+eco/netlist/
