@@ -7,8 +7,13 @@
 //   reg file port A = rd, port B = rs
 //   ALU a = R[rd], b = R[rs] or imm8 (LDI)
 //   EXECUTE latches the ALU result in alu_out (and the flags for ALU ops)
-//   MEMORY  uses imm8 as the RAM address: LD latches RAM data in mdr,
+//   DECODE  LD/ST copy imm8 into mar (memory address register)
+//   MEMORY  uses mar as the RAM address: LD latches RAM data in mdr,
 //           ST writes R[rd] to RAM
+//
+// Eco: the RAM address comes from mar instead of straight from imm8, so the
+// big 256:1 RAM read mux only switches for LD/ST and not on every new
+// instruction (JMP targets, LDI values etc. used to wiggle it).
 //   WRITEBACK writes alu_out or mdr into rd
 //   JMP / BR load imm8 into the PC
 //
@@ -30,7 +35,7 @@ module nova8_top #(
     // control signals
     wire [2:0] state;
     wire       ir_load, pc_inc, pc_load, reg_we, flags_we;
-    wire       alu_load, mem_we, mdr_load, alu_b_sel, wb_sel;
+    wire       alu_load, mem_we, mdr_load, mar_load, alu_b_sel, wb_sel;
 
     // datapath wires
     wire [15:0] rom_data;
@@ -48,6 +53,7 @@ module nova8_top #(
     reg  [3:0]  flags;    // {Z, C, N, V}
     reg  [7:0]  alu_out;  // ALU result, held for WRITEBACK
     reg  [7:0]  mdr;      // memory data register, held for WRITEBACK
+    reg  [7:0]  mar;      // memory address register, loaded in DECODE of LD/ST
 
     pc u_pc (
         .clk     (clk),
@@ -90,6 +96,7 @@ module nova8_top #(
         .alu_load  (alu_load),
         .mem_we    (mem_we),
         .mdr_load  (mdr_load),
+        .mar_load  (mar_load),
         .alu_b_sel (alu_b_sel),
         .wb_sel    (wb_sel),
         .halted    (halted)
@@ -121,7 +128,7 @@ module nova8_top #(
     data_ram u_ram (
         .clk    (clk),
         .w_en   (mem_we),
-        .addr   (imm8),
+        .addr   (mar),
         .w_data (rd_val),
         .r_data (ram_rdata)
     );
@@ -131,17 +138,19 @@ module nova8_top #(
             flags   <= 4'b0000;
             alu_out <= 8'h00;
             mdr     <= 8'h00;
+            mar     <= 8'h00;
         end else begin
             if (flags_we) flags   <= alu_flags;
             if (alu_load) alu_out <= alu_result;
             if (mdr_load) mdr     <= ram_rdata;
+            if (mar_load) mar     <= imm8;
         end
     end
 
     assign wb_data = wb_sel ? mdr : alu_out;
 
     assign ram_we    = mem_we;
-    assign ram_addr  = imm8;
+    assign ram_addr  = mar;
     assign ram_wdata = rd_val;
 
 endmodule

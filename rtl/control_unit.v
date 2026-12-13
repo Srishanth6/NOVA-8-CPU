@@ -14,6 +14,7 @@
 //   FETCH      IR <= ROM[PC], PC <= PC + 1
 //   DECODE     IR fields settle, next state is picked from the opcode
 //              (register reads are combinational, used in EXECUTE / MEMORY)
+//              LD/ST: MAR <= imm8, so the RAM address only moves for LD/ST
 //   EXECUTE    ALU result -> alu_out (and flags for ALU ops), or PC <= target
 //   MEMORY     LD: mdr <= RAM[addr]   ST: RAM[addr] <= rd
 //   WRITEBACK  rd <= alu_out or mdr
@@ -38,6 +39,7 @@ module control_unit (
     output reg        alu_load,
     output reg        mem_we,
     output reg        mdr_load,
+    output reg        mar_load,  // RAM address register, LD/ST only
 
     output wire       alu_b_sel, // 0 = rs, 1 = imm8
     output wire       wb_sel,    // 0 = alu_out, 1 = mdr
@@ -117,11 +119,15 @@ module control_unit (
         alu_load = 1'b0;
         mem_we   = 1'b0;
         mdr_load = 1'b0;
+        mar_load = 1'b0;
 
         case (state)
             S_FETCH: begin
                 ir_load = 1'b1;
                 pc_inc  = 1'b1;
+            end
+            S_DECODE: begin
+                mar_load = (opcode == OP_LD) || (opcode == OP_ST);
             end
             S_EXECUTE: begin
                 alu_load = is_reg_op;

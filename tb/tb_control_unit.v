@@ -15,6 +15,9 @@
 //   0 = FETCH  1 = DECODE  2 = EXECUTE  3 = MEMORY  4 = WRITEBACK  5 = HALT
 // Strobes are printed as one hex byte per state, bits
 //   {ir_load, pc_inc, pc_load, reg_we, flags_we, alu_load, mem_we, mdr_load}
+//
+// mar_load (Eco) is checked on its own by check_mar: it must be 1 only in
+// DECODE of LD/ST, and 0 in every other state and for every other opcode.
 
 module tb_control_unit;
 
@@ -26,6 +29,7 @@ module tb_control_unit;
 
     wire [2:0] state;
     wire       ir_load, pc_inc, pc_load, reg_we, flags_we, alu_load, mem_we, mdr_load;
+    wire       mar_load;
     wire       alu_b_sel, wb_sel, halted;
 
     localparam [2:0] F = 3'd0, D = 3'd1, E = 3'd2, M = 3'd3, W = 3'd4, H = 3'd5;
@@ -61,6 +65,7 @@ module tb_control_unit;
         .alu_load  (alu_load),
         .mem_we    (mem_we),
         .mdr_load  (mdr_load),
+        .mar_load  (mar_load),
         .alu_b_sel (alu_b_sel),
         .wb_sel    (wb_sel),
         .halted    (halted)
@@ -116,6 +121,47 @@ module tb_control_unit;
                 fail_count = fail_count + 1;
                 $display("FAIL  %0s : states=%o (exp %o) strobes=%h (exp %h)",
                          name, act_seq, exp_seq, act_str, exp_str & mask);
+            end
+        end
+    endtask
+
+    // Run one instruction (called in FETCH just after a falling edge) and
+    // look at mar_load in every state until the FSM is back in FETCH.
+    // The stale opcode during FETCH is LD, so a FETCH that wrongly looks at
+    // the opcode would set mar_load there.
+    task check_mar;
+        input [3:0]      t_op;
+        input            exp_dec;  // expected mar_load in DECODE
+        input [8*28-1:0] name;
+        reg              bad;
+        integer          k;
+        begin
+            bad    = 1'b0;
+            opcode = 4'hB;
+            cond   = 2'b00;
+            flags  = 4'b0000;
+            #1;
+            if (state !== F || mar_load !== 1'b0) bad = 1'b1;
+            @(posedge clk);
+            #1;
+            opcode = t_op;
+            @(negedge clk);
+            #1;
+            if (state !== D || mar_load !== exp_dec) bad = 1'b1;
+            @(negedge clk);
+            // EXECUTE / MEMORY / WRITEBACK, at most 2 more states
+            for (k = 0; k < 2 && state !== F; k = k + 1) begin
+                #1;
+                if (mar_load !== 1'b0) bad = 1'b1;
+                @(negedge clk);
+            end
+            if (state !== F) bad = 1'b1;
+            if (!bad) begin
+                pass_count = pass_count + 1;
+                $display("PASS  %0s : mar_load ok", name);
+            end else begin
+                fail_count = fail_count + 1;
+                $display("FAIL  %0s : mar_load wrong (state=%0d)", name, state);
             end
         end
     endtask
@@ -219,6 +265,17 @@ module tb_control_unit;
         check_seq(4'hF, 4'hE, 2'b11, 4'b1000, {F,D,E,F,3'd0},
                   {SB_FETCH, SB_NONE, SB_NONE, SB_NONE, SB_NONE},        4, "BRNZ Z=1 not taken");
 
+        // mar_load: only DECODE of LD (B) and ST (C)
+        check_mar(4'h0, 1'b0, "mar_load NOP");
+        check_mar(4'h1, 1'b0, "mar_load MOV");
+        check_mar(4'h2, 1'b0, "mar_load LDI");
+        check_mar(4'h3, 1'b0, "mar_load ADD");
+        check_mar(4'hA, 1'b0, "mar_load SHR");
+        check_mar(4'hB, 1'b1, "mar_load LD");
+        check_mar(4'hC, 1'b1, "mar_load ST");
+        check_mar(4'hD, 1'b0, "mar_load JMP");
+        check_mar(4'hE, 1'b0, "mar_load BR");
+
         // reset in the middle of an instruction goes back to FETCH
         opcode = 4'h3;
         @(negedge clk);                        // now in DECODE
@@ -238,6 +295,7 @@ module tb_control_unit;
         check_state(H, "still HALT after 5 clocks");
         check_bit(ir_load | pc_inc, 1'b0, "no fetch while halted");
         check_bit(|strobes, 1'b0, "no strobes while halted");
+        check_bit(mar_load, 1'b0, "no mar_load while halted");
 
         rst = 1;
         @(negedge clk);
