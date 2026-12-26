@@ -337,6 +337,52 @@ synthesis and the activity runs, writes `eco/results/<tag>.md`), then
 `python3 eco/make_figures.py --tag <tag>` for the pictures. These need Linux
 (or WSL) with iverilog, yosys and python3 + matplotlib.
 
+## SKY130 RTL-to-GDSII Implementation
+
+NOVA-8 Eco was taken through a full RTL-to-GDSII flow on the SkyWater SKY130
+130 nm PDK (`sky130A`, standard cells `sky130_fd_sc_hd`) with LibreLane 3.1.1
+(Yosys, OpenROAD/OpenSTA, Magic, Netgen, KLayout). The hardened top is
+`nova8_top`, the whole CPU including the instruction ROM and the 256 x 8 data
+RAM. The RAM is built from flip-flops because no SRAM macro is used.
+
+![NOVA-8 GDSII layout on SKY130, KLayout render](asic/images/nova8_top_layout.png)
+
+| Item | Result |
+|------|-------:|
+| Target clock period | 20 ns (50 MHz) |
+| Setup worst slack, worst corner (`max_ss_100C_1v60`) | 5.479 ns |
+| Setup WNS / TNS, all 9 corners | 0 / 0 |
+| Hold worst slack, worst corner (`min_ff_n40C_1v95`) | 0.119 ns |
+| Hold WNS / TNS, all 9 corners | 0 / 0 |
+| Max frequency, worst corner (`max_ss_100C_1v60`) | 87.41 MHz |
+| Cells after synthesis (Yosys) | 4388 |
+| Standard cells after PnR (LibreLane `stdcell` count) | 8252 |
+| Sequential cells after PnR | 2157 |
+| Inferred latches | 0 |
+| Die area | 233371 um^2 (477.755 x 488.475 um) |
+| Core area | 216951 um^2 |
+| Core utilisation | 47.9 % |
+| Routed wirelength | 336359 um |
+| Total power (`nom_tt_025C_1v80`) | 0.712 mW |
+| Detailed routing DRC errors | 0 |
+| Magic DRC | 0 |
+| KLayout DRC | 0 |
+| Netgen LVS | Circuits match uniquely |
+| Antenna violations (nets / pins) | 0 / 0 |
+
+The setup and hold slack is positive in every corner (nom/min/max RC x
+tt/ss/ff), so timing is closed at 20 ns.
+
+What is not clean yet: the max slew, max capacitance and max fanout checks
+still report violations, mostly in the RAM read mux and at the slow corner
+(`max_ss_100C_1v60`: 696 slew, 46 cap, 1 fanout). Setup and hold are still met
+in those corners, but a real signoff would fix these with more buffering.
+
+![NOVA-8 layout, top-left corner zoom](asic/images/nova8_top_layout_zoom.png)
+
+The configuration, the reports and how to run it again are in
+[asic/](asic/README.md). The GDSII file (12.9 MB) is not committed.
+
 ## Known limitations of v1
 
 - No indirect addressing: addresses are always the imm8 field, so array loops

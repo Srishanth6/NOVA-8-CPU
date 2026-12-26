@@ -1,0 +1,60 @@
+Clock: clk
+Sources: clk 
+Generated: no
+Virtual: yes
+Propagated: no
+Period: 20.000000
+
+===========================================================================
+report_clock_properties
+============================================================================
+Clock                   Period          Waveform
+----------------------------------------------------
+clk                  20.000000    0.000000 10.000000
+
+===========================================================================
+report_clock_latency
+============================================================================
+Clock clk
+rise -> rise
+    min     max
+0.000000 0.000000 source latency
+0.842299         network latency u_ir._70_/CLK
+        1.054892 network latency u_ram._3472_/CLK
+---------------
+0.842299 1.054892 latency
+        0.212594 skew
+
+rise -> fall
+    min     max
+0.000000 0.000000 source latency
+0.847767         network latency u_cg_ram._5_/CLK
+        0.938127 network latency u_cg_core._5_/CLK
+---------------
+0.847767 0.938127 latency
+        0.090360 skew
+
+fall -> rise
+    min     max
+0.000000 0.000000 source latency
+0.893228         network latency u_cg_ram._5_/CLK
+        2.005451 network latency u_ram._3472_/CLK
+---------------
+0.893228 2.005451 latency
+        1.112223 skew
+
+fall -> fall
+    min     max
+0.000000 0.000000 source latency
+0.895964         network latency u_ram._3608_/CLK
+        1.956952 network latency u_ram._3472_/CLK
+---------------
+0.895964 1.956952 latency
+        1.060988 skew
+
+
+
+===========================================================================
+report_clock_min_period
+============================================================================
+clk period_min = 3.73 fmax = 267.80

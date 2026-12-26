@@ -1,0 +1,17 @@
+{
+  "DESIGN_NAME": "nova8_top",
+  "VERILOG_FILES": "dir::rtl/*.v",
+  "CLOCK_PORT": "clk",
+  "CLOCK_PERIOD": 20,
+  "FP_CORE_UTIL": 40,
+  "RSZ_CORNERS": [
+    "nom_tt_025C_1v80",
+    "nom_ss_100C_1v60",
+    "nom_ff_n40C_1v95",
+    "min_ss_100C_1v60",
+    "max_ss_100C_1v60"
+  ],
+  "MAX_FANOUT_CONSTRAINT": 16,
+  "RUN_POST_GRT_DESIGN_REPAIR": true,
+  "SYNTH_HIERARCHY_MODE": "deferred_flatten"
+}
