@@ -384,14 +384,19 @@ in those corners, but a real signoff would fix these with more buffering.
 The configuration, the reports and how to run it again are in
 [asic/](asic/README.md). The GDSII file (12.9 MB) is not committed.
 
-## Dual-clock mini-SoC with AXI4-Lite-Async-FIFO
+## Dual-clock mini-SoC with AXI4-Lite-Async-FIFO, Timer & SKY130 GDSII
 
-The `soc/` folder connects NOVA-8 to my
-[AXI4-Lite-Async-FIFO](https://github.com/Srishanth6/AXI4-Lite-Async-FIFO) peripheral
-(copied from commit `f19e25f`) through an 8-bit MMIO to 32-bit AXI4-Lite master
-bridge. NOVA-8 runs on `aclk` and pushes and reads bytes through the async FIFOs
-to a `pclk` peripheral, including the 4-phase soft reset. The standalone CPU is
-unchanged. Details and results are in [soc/README.md](soc/README.md).
+The `soc/` folder extends NOVA-8 into a dual-clock mini-SoC (`nova8_axi_soc_top`)
+with maskable interrupts (`EI`/`DI`/`RETI`, vector `0x80`), an 8-bit MMIO to 32-bit
+AXI4-Lite bridge, a 1-to-2 AXI4-Lite address decoder (with `SOC_IRQ_PEND` and
+`DECERR`), my [AXI4-Lite-Async-FIFO](https://github.com/Srishanth6/AXI4-Lite-Async-FIFO)
+peripheral (`aclk` <-> `pclk`), and an AXI4-Lite countdown timer. It passes 36/36
+checks across 4 clock ratios with 3-port live SVA (0 failures), 19/19 Icarus checks,
+0 Verilator lint warnings, 0 Yosys latches (11,869 cells, 3,800 FFs), and closes
+SKY130 RTL-to-GDSII signoff at 40 MHz (`aclk`) / 28.57 MHz (`pclk`) with WNS=0
+across all 9 corners, 0 Magic/KLayout DRC, 0 antenna, and clean Netgen LVS
+(663.5 × 674.2 µm die). The standalone CPU is unchanged (278/278 tests). Full
+memory map, waveforms, and ASIC signoff reports are in [soc/README.md](soc/README.md).
 
 ## Known limitations of v1
 

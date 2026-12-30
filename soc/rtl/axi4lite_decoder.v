@@ -97,24 +97,14 @@ module axi4lite_decoder #(
     localparam [1:0] RESP_SLVERR = 2'b10;
     localparam [1:0] RESP_DECERR = 2'b11;
 
-    localparam [1:0] TGT_S0       = 2'd0;
-    localparam [1:0] TGT_S1       = 2'd1;
-    localparam [1:0] TGT_IRQ_PEND = 2'd2;
-    localparam [1:0] TGT_DECERR   = 2'd3;
+    // Address decode wires
+    wire wr_is_s0       = (s_axi_awaddr <= 8'h23);
+    wire wr_is_irq_pend = (s_axi_awaddr[7:2] == 6'h0B); // 0x2C..0x2F
+    wire wr_is_s1       = (s_axi_awaddr >= 8'h30) && (s_axi_awaddr <= 8'h3F);
 
-    function [1:0] decode_addr;
-        input [ADDR_WIDTH-1:0] addr;
-        begin
-            if (addr <= 8'h23)
-                decode_addr = TGT_S0;
-            else if (addr[7:2] == 6'h0B) // 0x2C..0x2F
-                decode_addr = TGT_IRQ_PEND;
-            else if (addr >= 8'h30 && addr <= 8'h3F)
-                decode_addr = TGT_S1;
-            else
-                decode_addr = TGT_DECERR;
-        end
-    endfunction
+    wire rd_is_s0       = (s_axi_araddr <= 8'h23);
+    wire rd_is_irq_pend = (s_axi_araddr[7:2] == 6'h0B); // 0x2C..0x2F
+    wire rd_is_s1       = (s_axi_araddr >= 8'h30) && (s_axi_araddr <= 8'h3F);
 
     // -------------------------------------------------------------------------
     // Write channel FSM
@@ -125,18 +115,16 @@ module axi4lite_decoder #(
     localparam [1:0] WR_RESP   = 2'd3;
 
     reg [1:0] wr_state;
-    reg [1:0] wr_tgt;
+    reg       wr_sel_s1; // 0 = Slave 0 (FIFO), 1 = Slave 1 (Timer)
 
     wire wr_accept = (wr_state == WR_IDLE) && s_axi_awvalid && s_axi_wvalid;
     assign s_axi_awready = wr_accept;
     assign s_axi_wready  = wr_accept;
 
-    wire [1:0] wr_dec = decode_addr(s_axi_awaddr);
-
     always @(posedge aclk or negedge aresetn) begin
         if (!aresetn) begin
             wr_state       <= WR_IDLE;
-            wr_tgt         <= TGT_DECERR;
+            wr_sel_s1      <= 1'b0;
             s_axi_bvalid   <= 1'b0;
             s_axi_bresp    <= RESP_OKAY;
             m0_axi_awaddr  <= {ADDR_WIDTH{1'b0}};
@@ -155,22 +143,23 @@ module axi4lite_decoder #(
             case (wr_state)
                 WR_IDLE: begin
                     if (wr_accept) begin
-                        wr_tgt <= wr_dec;
-                        if (wr_dec == TGT_S0) begin
+                        if (wr_is_s0) begin
+                            wr_sel_s1      <= 1'b0;
                             m0_axi_awaddr  <= s_axi_awaddr;
                             m0_axi_awvalid <= 1'b1;
                             m0_axi_wdata   <= s_axi_wdata;
                             m0_axi_wstrb   <= s_axi_wstrb;
                             m0_axi_wvalid  <= 1'b1;
                             wr_state       <= WR_FWD;
-                        end else if (wr_dec == TGT_S1) begin
+                        end else if (wr_is_s1) begin
+                            wr_sel_s1      <= 1'b1;
                             m1_axi_awaddr  <= {4'h0, s_axi_awaddr[3:0]};
                             m1_axi_awvalid <= 1'b1;
                             m1_axi_wdata   <= s_axi_wdata;
                             m1_axi_wstrb   <= s_axi_wstrb;
                             m1_axi_wvalid  <= 1'b1;
                             wr_state       <= WR_FWD;
-                        end else if (wr_dec == TGT_IRQ_PEND) begin
+                        end else if (wr_is_irq_pend) begin
                             s_axi_bvalid <= 1'b1;
                             s_axi_bresp  <= RESP_SLVERR;
                             wr_state     <= WR_RESP;
@@ -183,7 +172,7 @@ module axi4lite_decoder #(
                 end
 
                 WR_FWD: begin
-                    if (wr_tgt == TGT_S0) begin
+                    if (!wr_sel_s1) begin
                         if (m0_axi_awvalid && m0_axi_awready) m0_axi_awvalid <= 1'b0;
                         if (m0_axi_wvalid  && m0_axi_wready)  m0_axi_wvalid  <= 1'b0;
                         if ((!m0_axi_awvalid || m0_axi_awready) &&
@@ -203,7 +192,7 @@ module axi4lite_decoder #(
                 end
 
                 WR_WAIT_B: begin
-                    if (wr_tgt == TGT_S0) begin
+                    if (!wr_sel_s1) begin
                         if (m0_axi_bvalid && m0_axi_bready) begin
                             m0_axi_bready <= 1'b0;
                             s_axi_bvalid  <= 1'b1;
@@ -241,17 +230,15 @@ module axi4lite_decoder #(
     localparam [1:0] RD_RESP   = 2'd3;
 
     reg [1:0] rd_state;
-    reg [1:0] rd_tgt;
+    reg       rd_sel_s1; // 0 = Slave 0 (FIFO), 1 = Slave 1 (Timer)
 
     wire rd_accept = (rd_state == RD_IDLE) && s_axi_arvalid;
     assign s_axi_arready = rd_accept;
 
-    wire [1:0] rd_dec = decode_addr(s_axi_araddr);
-
     always @(posedge aclk or negedge aresetn) begin
         if (!aresetn) begin
             rd_state       <= RD_IDLE;
-            rd_tgt         <= TGT_DECERR;
+            rd_sel_s1      <= 1'b0;
             s_axi_rvalid   <= 1'b0;
             s_axi_rdata    <= {DATA_WIDTH{1'b0}};
             s_axi_rresp    <= RESP_OKAY;
@@ -265,16 +252,17 @@ module axi4lite_decoder #(
             case (rd_state)
                 RD_IDLE: begin
                     if (rd_accept) begin
-                        rd_tgt <= rd_dec;
-                        if (rd_dec == TGT_S0) begin
+                        if (rd_is_s0) begin
+                            rd_sel_s1      <= 1'b0;
                             m0_axi_araddr  <= s_axi_araddr;
                             m0_axi_arvalid <= 1'b1;
                             rd_state       <= RD_FWD;
-                        end else if (rd_dec == TGT_S1) begin
+                        end else if (rd_is_s1) begin
+                            rd_sel_s1      <= 1'b1;
                             m1_axi_araddr  <= {4'h0, s_axi_araddr[3:0]};
                             m1_axi_arvalid <= 1'b1;
                             rd_state       <= RD_FWD;
-                        end else if (rd_dec == TGT_IRQ_PEND) begin
+                        end else if (rd_is_irq_pend) begin
                             s_axi_rvalid <= 1'b1;
                             s_axi_rdata  <= {30'd0, timer_irq, fifo_irq};
                             s_axi_rresp  <= RESP_OKAY;
@@ -289,7 +277,7 @@ module axi4lite_decoder #(
                 end
 
                 RD_FWD: begin
-                    if (rd_tgt == TGT_S0) begin
+                    if (!rd_sel_s1) begin
                         if (m0_axi_arvalid && m0_axi_arready) begin
                             m0_axi_arvalid <= 1'b0;
                             m0_axi_rready  <= 1'b1;
@@ -305,7 +293,7 @@ module axi4lite_decoder #(
                 end
 
                 RD_WAIT_R: begin
-                    if (rd_tgt == TGT_S0) begin
+                    if (!rd_sel_s1) begin
                         if (m0_axi_rvalid && m0_axi_rready) begin
                             m0_axi_rready <= 1'b0;
                             s_axi_rvalid  <= 1'b1;
