@@ -1,20 +1,31 @@
 `timescale 1ns/1ps
 
-// NOVA-8 SoC control unit (multi-cycle FSM with synchronous memory wait state)
+// NOVA-8 SoC control unit (multi-cycle FSM with synchronous memory wait state
+// and maskable interrupt support).
 //
-// Identical to rtl/control_unit.v except S_MEMORY holds while mem_wait is high,
-// allowing multi-cycle AXI4-Lite MMIO transfers without changing standalone
-// NOVA-8 Data RAM timing (where mem_wait is 0).
+// Identical to rtl/control_unit.v for all standalone instructions, plus:
+//   - S_MEMORY holds while mem_wait is high (for multi-cycle AXI4-Lite MMIO)
+//   - S_FETCH checks (irq && ie): if asserted, takes the interrupt on an
+//     instruction boundary instead of fetching, saving PC/flags and vectoring
+//     to IRQ_VECTOR while clearing IE (prevents nested glitches).
+//   - Opcode 0x0 sub-opcodes (sys_op = imm8[1:0] when imm8[7:2]==0):
+//       2'd0: NOP  (0x0000, backward compatible)
+//       2'd1: EI   (0x0001, enable interrupts)
+//       2'd2: DI   (0x0002, disable interrupts)
+//       2'd3: RETI (0x0003, restore PC from epc, flags from eflags, set IE=1)
 
 module nova8_soc_control (
     input  wire       clk,
     input  wire       rst,
     input  wire [3:0] opcode,
     input  wire [1:0] cond,      // rs field, used as branch condition
+    input  wire [1:0] sys_op,    // OP_NOP sub-opcode (0=NOP, 1=EI, 2=DI, 3=RETI)
     /* verilator lint_off UNUSEDSIGNAL */
     input  wire [3:0] flags,     // {Z, C, N, V}
     /* verilator lint_on UNUSEDSIGNAL */
     input  wire       mem_wait,  // 1 = stall in S_MEMORY until MMIO completes
+    input  wire       irq,       // level-sensitive external interrupt request
+    input  wire       ie,        // current interrupt-enable state
 
     output reg  [2:0] state,
 
@@ -28,6 +39,11 @@ module nova8_soc_control (
     output reg        mdr_load,
     output reg        mar_load,
     output reg        opr_load,
+
+    output reg        irq_take,
+    output reg        ie_set,
+    output reg        ie_clr,
+    output reg        reti_exec,
 
     output wire       alu_b_sel,
     output wire       wb_sel,
@@ -52,8 +68,13 @@ module nova8_soc_control (
     localparam OP_BR  = 4'hE;
     localparam OP_HLT = 4'hF;
 
+    localparam SYS_EI   = 2'd1;
+    localparam SYS_DI   = 2'd2;
+    localparam SYS_RETI = 2'd3;
+
     wire is_alu    = (opcode >= OP_ADD) && (opcode <= OP_SHR);
     wire is_reg_op = is_alu || (opcode == OP_MOV) || (opcode == OP_LDI);
+    wire take_irq_now = irq && ie;
 
     reg branch_taken;
     always @(*) begin
@@ -75,7 +96,7 @@ module nova8_soc_control (
 
     always @(*) begin
         case (state)
-            S_FETCH:  next_state = S_DECODE;
+            S_FETCH:  next_state = take_irq_now ? S_FETCH : S_DECODE;
             S_DECODE: begin
                 case (opcode)
                     OP_NOP:       next_state = S_FETCH;
@@ -98,25 +119,40 @@ module nova8_soc_control (
     end
 
     always @(*) begin
-        ir_load  = 1'b0;
-        pc_inc   = 1'b0;
-        pc_load  = 1'b0;
-        reg_we   = 1'b0;
-        flags_we = 1'b0;
-        alu_load = 1'b0;
-        mem_we   = 1'b0;
-        mdr_load = 1'b0;
-        mar_load = 1'b0;
-        opr_load = 1'b0;
+        ir_load   = 1'b0;
+        pc_inc    = 1'b0;
+        pc_load   = 1'b0;
+        reg_we    = 1'b0;
+        flags_we  = 1'b0;
+        alu_load  = 1'b0;
+        mem_we    = 1'b0;
+        mdr_load  = 1'b0;
+        mar_load  = 1'b0;
+        opr_load  = 1'b0;
+        irq_take  = 1'b0;
+        ie_set    = 1'b0;
+        ie_clr    = 1'b0;
+        reti_exec = 1'b0;
 
         case (state)
             S_FETCH: begin
-                ir_load = 1'b1;
-                pc_inc  = 1'b1;
+                if (take_irq_now) begin
+                    irq_take = 1'b1;
+                    pc_load  = 1'b1;
+                end else begin
+                    ir_load = 1'b1;
+                    pc_inc  = 1'b1;
+                end
             end
             S_DECODE: begin
                 mar_load = (opcode == OP_LD) || (opcode == OP_ST);
                 opr_load = is_reg_op;
+                if (opcode == OP_NOP) begin
+                    ie_set    = (sys_op == SYS_EI);
+                    ie_clr    = (sys_op == SYS_DI);
+                    reti_exec = (sys_op == SYS_RETI);
+                    pc_load   = (sys_op == SYS_RETI);
+                end
             end
             S_EXECUTE: begin
                 alu_load = is_reg_op;

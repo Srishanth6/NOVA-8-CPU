@@ -76,6 +76,7 @@ module nova8_axi_soc_top #(
     ) u_cpu (
         .clk        (aclk),
         .rst        (cpu_rst),
+        .irq        (irq),
         .mmio_req   (mmio_req),
         .mmio_we    (mmio_we),
         .mmio_addr  (mmio_addr),

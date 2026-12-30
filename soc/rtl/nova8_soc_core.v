@@ -2,16 +2,21 @@
 
 // nova8_soc_core.v
 // SoC-ready NOVA-8 CPU core reusing the exact standalone datapath modules
-// (pc, instr_rom, ir, reg_file, alu, data_ram, clock_gate) with a split
-// address map:
-//   0x00..0xBF -> local 256x8 Data RAM (single-cycle, identical to nova8_top)
-//   0xC0..0xFF -> external MMIO bus (multi-cycle wait state via mmio_ready)
+// (pc, instr_rom, ir, reg_file, alu, data_ram, clock_gate) with:
+//   - Split address map:
+//       0x00..0xBF -> local 256x8 Data RAM (single-cycle, identical to nova8_top)
+//       0xC0..0xFF -> external MMIO bus (multi-cycle wait state via mmio_ready)
+//   - Maskable interrupt support:
+//       irq input sampled at S_FETCH when IE=1; saves PC -> epc and flags -> eflags,
+//       clears IE, vectors to IRQ_VECTOR (default 0x80); RETI restores PC/flags/IE.
 
 module nova8_soc_core #(
-    parameter PROG_FILE = "soc/programs/soc_echo.hex"
+    parameter       PROG_FILE  = "soc/programs/soc_echo.hex",
+    parameter [7:0] IRQ_VECTOR = 8'h80
 ) (
     input  wire       clk,
     input  wire       rst,
+    input  wire       irq,
 
     // External MMIO bus (0xC0..0xFF -> mmio_addr = cpu_addr[5:0])
     output wire       mmio_req,
@@ -34,6 +39,7 @@ module nova8_soc_core #(
     /* verilator lint_on UNUSEDSIGNAL */
     wire       ir_load, pc_inc, pc_load, reg_we, flags_we;
     wire       alu_load, mem_we, mdr_load, mar_load, opr_load, alu_b_sel, wb_sel;
+    wire       irq_take, ie_set, ie_clr, reti_exec;
 
     wire [15:0] rom_data;
     /* verilator lint_off UNUSEDSIGNAL */
@@ -53,6 +59,19 @@ module nova8_soc_core #(
     reg  [7:0]  mar;
     reg  [7:0]  opa, opb;
     reg  [3:0]  opc;
+
+    // Interrupt state registers
+    reg         ie;
+    reg  [7:0]  epc;
+    reg  [3:0]  eflags;
+
+    // Sub-opcode for OP_NOP (only valid when upper 6 bits of imm8 are 0)
+    wire [1:0] sys_op = (imm8[7:2] == 6'b000000) ? imm8[1:0] : 2'b00;
+
+    // PC load source mux: interrupt vector > RETI return PC > JMP/BR target
+    wire [7:0] pc_in = irq_take  ? IRQ_VECTOR :
+                       reti_exec ? epc        :
+                                   imm8;
 
     // Address decode: 0xC0..0xFF goes to MMIO, 0x00..0xBF goes to Data RAM
     wire is_mmio    = (mar[7:6] == 2'b11);
@@ -94,7 +113,7 @@ module nova8_soc_core #(
         .rst     (rst),
         .pc_load (pc_load),
         .pc_inc  (pc_inc),
-        .pc_in   (imm8),
+        .pc_in   (pc_in),
         .pc_out  (pc_out)
     );
 
@@ -120,8 +139,11 @@ module nova8_soc_core #(
         .rst       (rst),
         .opcode    (opcode),
         .cond      (rs),
+        .sys_op    (sys_op),
         .flags     (flags),
         .mem_wait  (mem_wait),
+        .irq       (irq),
+        .ie        (ie),
         .state     (state),
         .ir_load   (ir_load),
         .pc_inc    (pc_inc),
@@ -133,6 +155,10 @@ module nova8_soc_core #(
         .mdr_load  (mdr_load),
         .mar_load  (mar_load),
         .opr_load  (opr_load),
+        .irq_take  (irq_take),
+        .ie_set    (ie_set),
+        .ie_clr    (ie_clr),
+        .reti_exec (reti_exec),
         .alu_b_sel (alu_b_sel),
         .wb_sel    (wb_sel),
         .halted    (halted)
@@ -175,10 +201,29 @@ module nova8_soc_core #(
             flags   <= 4'b0000;
             alu_out <= 8'h00;
             mar     <= 8'h00;
+            ie      <= 1'b0;
+            epc     <= 8'h00;
+            eflags  <= 4'b0000;
         end else begin
-            if (flags_we) flags   <= alu_flags;
+            if (reti_exec)
+                flags <= eflags;
+            else if (flags_we)
+                flags <= alu_flags;
+
             if (alu_load) alu_out <= alu_result;
             if (mar_load) mar     <= imm8;
+
+            if (irq_take) begin
+                epc    <= pc_out;
+                eflags <= flags;
+                ie     <= 1'b0;
+            end else if (reti_exec) begin
+                ie     <= 1'b1;
+            end else if (ie_set) begin
+                ie     <= 1'b1;
+            end else if (ie_clr) begin
+                ie     <= 1'b0;
+            end
         end
     end
 

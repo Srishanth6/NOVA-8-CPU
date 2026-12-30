@@ -9,6 +9,7 @@ Syntax (one instruction per line):
     label:  LDI  R0, 0x10     ; comment (// also works)
             ADD  R0, R1
             BRNZ label
+            .ORG 0x80         ; set assembly address (optional)
 
 Mnemonics and register names are case-insensitive, labels are
 case-sensitive (loop and Loop are two different labels). A label can't be
@@ -20,6 +21,11 @@ complement); addresses for LD, ST, JMP and branches must be 0-255.
 
 Branches: BRZ, BRC, BRN, BRNZ addr, or BR cond, addr with cond 0-3 or
 Z, C, N, NZ.
+
+SoC interrupt instructions (encoded as sub-opcodes of NOP, 0x0000 = NOP):
+    EI    -> 0x0001  (enable interrupts)
+    DI    -> 0x0002  (disable interrupts)
+    RETI  -> 0x0003  (return from interrupt: restore PC, flags, and IE)
 
 The output always has 256 words (padded with 0000 = NOP) and every
 instruction line has the address and source as a // comment. A program
@@ -58,6 +64,13 @@ OPCODES = {
     "JMP": (0xD, "a"),
     "BR":  (0xE, "ca"),
     "HLT": (0xF, ""),
+}
+
+# SoC system/interrupt instructions encoded under opcode 0x0 (NOP space)
+SYS_OPS = {
+    "EI":   0x0001,
+    "DI":   0x0002,
+    "RETI": 0x0003,
 }
 
 NUM_OPERANDS = {"": 0, "rd": 1, "rr": 2, "ri": 2, "ra": 2, "a": 1, "ca": 2}
@@ -139,7 +152,8 @@ def reserved_kind(name):
     """'register' / 'instruction' if name can't be used as a label, else None."""
     if REG_RE.match(name):
         return "register"
-    if name.upper() in OPCODES or name.upper() in BRANCHES:
+    up = name.upper()
+    if up in OPCODES or up in BRANCHES or up in SYS_OPS:
         return "instruction"
     return None
 
@@ -152,6 +166,7 @@ def first_pass(lines):
     """Collect labels and the list of (line number, address, instruction text)."""
     labels = {}
     instrs = []
+    used_addrs = set()
     addr = 0
     for num, raw in enumerate(lines, start=1):
         line = strip_comment(raw)
@@ -170,8 +185,20 @@ def first_pass(lines):
                 raise AsmError(f"line {num}: label '{name}' defined twice")
             labels[name] = addr
         if line:
+            parts = line.split(None, 1)
+            if parts[0].upper() == ".ORG":
+                if len(parts) != 2:
+                    raise AsmError(f"line {num}: .ORG requires an address")
+                new_addr = parse_number(parts[1].strip())
+                if new_addr is None or new_addr < 0 or new_addr >= ROM_SIZE:
+                    raise AsmError(f"line {num}: bad .ORG address '{parts[1].strip()}'")
+                addr = new_addr
+                continue
             if addr >= ROM_SIZE:
                 raise AsmError(f"line {num}: program is longer than {ROM_SIZE} words")
+            if addr in used_addrs:
+                raise AsmError(f"line {num}: address 0x{addr:02X} written twice")
+            used_addrs.add(addr)
             instrs.append((num, addr, line))
             addr += 1
     return labels, instrs
@@ -182,6 +209,11 @@ def encode(text, labels):
     written = parts[0]
     mnem = written.upper()
     ops = [o.strip() for o in parts[1].split(",")] if len(parts) > 1 else []
+
+    if mnem in SYS_OPS:
+        if ops:
+            raise AsmError(f"{written} takes no operands, got {len(ops)}")
+        return SYS_OPS[mnem]
 
     if mnem in BRANCHES:
         cond = BRANCHES[mnem]
@@ -232,14 +264,15 @@ def assemble(lines):
 
 
 def write_hex(path, program, src_name):
-    used = {addr for addr, _, _ in program}
+    by_addr = {addr: (word, text) for addr, word, text in program}
     with open(path, "w", encoding="utf-8") as f:
         f.write(f"// assembled from {src_name} by assembler.py, do not edit\n")
         f.write("// hex    addr  source\n")
-        for addr, word, text in program:
-            f.write(f"{word:04X}    // {addr:02X}  {text}\n")
         for addr in range(ROM_SIZE):
-            if addr not in used:
+            if addr in by_addr:
+                word, text = by_addr[addr]
+                f.write(f"{word:04X}    // {addr:02X}  {text}\n")
+            else:
                 f.write("0000\n")
 
 

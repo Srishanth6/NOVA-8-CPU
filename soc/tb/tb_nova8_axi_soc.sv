@@ -129,18 +129,55 @@ module tb_nova8_axi_soc;
         end
     end
 
-    // Track IRQ high/low transitions in aclk domain
-    int irq_high_cycles = 0;
-    int axi_writes      = 0;
-    int axi_reads       = 0;
-    int aclk_cycles     = 0;
+    // Track IRQ high/low transitions and CPU interrupt behavior in aclk domain
+    int   irq_high_cycles    = 0;
+    int   irq_masked_cycles  = 0;
+    int   irq_take_count     = 0;
+    int   reti_count         = 0;
+    int   irq_err_masked     = 0;
+    int   irq_err_boundary   = 0;
+    int   irq_err_nested     = 0;
+    int   irq_err_ret_pc     = 0;
+    logic in_isr             = 1'b0;
+    logic [7:0] saved_epc    = 8'h00;
+    logic       check_reti_pc = 1'b0;
+    int   axi_writes         = 0;
+    int   axi_reads          = 0;
+    int   aclk_cycles        = 0;
 
     always @(posedge aclk) begin
-        if (aresetn) begin
+        if (!aresetn) begin
+            in_isr        <= 1'b0;
+            saved_epc     <= 8'h00;
+            check_reti_pc <= 1'b0;
+        end else begin
             aclk_cycles <= aclk_cycles + 1;
             if (irq) irq_high_cycles <= irq_high_cycles + 1;
+            if (irq && !dut.u_cpu.ie) irq_masked_cycles <= irq_masked_cycles + 1;
             if (dut.axi_bvalid && dut.axi_bready) axi_writes <= axi_writes + 1;
             if (dut.axi_rvalid && dut.axi_rready) axi_reads  <= axi_reads  + 1;
+
+            // Verify RETI restored the exact saved PC on the cycle after RETI executes
+            if (check_reti_pc) begin
+                if (pc_out !== saved_epc) irq_err_ret_pc <= irq_err_ret_pc + 1;
+                check_reti_pc <= 1'b0;
+            end
+
+            // Verify interrupt-take invariants
+            if (dut.u_cpu.irq_take) begin
+                irq_take_count <= irq_take_count + 1;
+                saved_epc      <= pc_out;
+                if (!dut.u_cpu.ie)          irq_err_masked   <= irq_err_masked + 1;
+                if (dut.u_cpu.state != 3'd0) irq_err_boundary <= irq_err_boundary + 1;
+                if (in_isr)                 irq_err_nested   <= irq_err_nested + 1;
+                in_isr <= 1'b1;
+            end
+
+            if (dut.u_cpu.reti_exec) begin
+                reti_count    <= reti_count + 1;
+                in_isr        <= 1'b0;
+                check_reti_pc <= 1'b1;
+            end
         end
     end
 
@@ -218,6 +255,14 @@ module tb_nova8_axi_soc;
         check_cond("pclk responder returned all 9 RX words", periph_rx_sent == 9);
         check_cond("IRQ asserted during RX traffic", irq_high_cycles > 0);
         check_cond("IRQ deasserted after RX drained", irq === 1'b0);
+        check_cond("IRQ taken at least once via vector 0x80", irq_take_count > 0);
+        check_cond("RETI count matches IRQ take count", reti_count == irq_take_count);
+        check_cond("IRQ never taken when masked (IE=0)", irq_err_masked == 0);
+        check_cond("IRQ taken only at S_FETCH boundary", irq_err_boundary == 0);
+        check_cond("No nested interrupt glitches", irq_err_nested == 0);
+        check_cond("RETI restored exact return PC every time", irq_err_ret_pc == 0);
+        check_byte("RAM[0x20] ISR drained exact 9 RX bytes", dut.u_cpu.u_ram.mem[8'h20], 8'h09);
+        check_cond("RAM[0x21] ISR entry count > 0", dut.u_cpu.u_ram.mem[8'h21] > 8'h00);
         check_cond("AXI4-Lite SVA checker 0 failures", u_sva.fail_count == 0);
         check_cond("AXI4-Lite SVA BRESP exercised", u_sva.hit_bresp >= 14);
         check_cond("AXI4-Lite SVA RRESP exercised", u_sva.hit_rresp >= 20);

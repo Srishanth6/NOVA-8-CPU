@@ -1,93 +1,62 @@
 // assembled from soc/programs/soc_echo.asm by assembler.py, do not edit
 // hex    addr  source
-B0E0    // 00  LD   R0, 0xE0
-C000    // 01  ST   R0, 0x00
-B0E2    // 02  LD   R0, 0xE2
-C001    // 03  ST   R0, 0x01
-205A    // 04  LDI  R0, 0x5A
-C0DC    // 05  ST   R0, 0xDC
-20C3    // 06  LDI  R0, 0xC3
-C0DD    // 07  ST   R0, 0xDD
-B4DC    // 08  LD   R1, 0xDC
-C402    // 09  ST   R1, 0x02
-B4DD    // 0A  LD   R1, 0xDD
-C403    // 0B  ST   R1, 0x03
-2001    // 0C  LDI  R0, 0x01
-C0C0    // 0D  ST   R0, 0xC0
-C0CC    // 0E  ST   R0, 0xCC
-2011    // 0F  LDI  R0, 0x11
-C0D4    // 10  ST   R0, 0xD4
-2022    // 11  LDI  R0, 0x22
-C0D4    // 12  ST   R0, 0xD4
-2033    // 13  LDI  R0, 0x33
-C0D4    // 14  ST   R0, 0xD4
-2044    // 15  LDI  R0, 0x44
-C0D4    // 16  ST   R0, 0xD4
-2055    // 17  LDI  R0, 0x55
-C0D4    // 18  ST   R0, 0xD4
-2066    // 19  LDI  R0, 0x66
-C0D4    // 1A  ST   R0, 0xD4
-2077    // 1B  LDI  R0, 0x77
-C0D4    // 1C  ST   R0, 0xD4
-2088    // 1D  LDI  R0, 0x88
-C0D4    // 1E  ST   R0, 0xD4
-2C08    // 1F  LDI  R3, 0x08
-B0C4    // 20  LD   R0, 0xC4
-5300    // 21  AND  R0, R3
-E320    // 22  BRNZ wait_rx0
-B4D8    // 23  LD   R1, 0xD8
-C410    // 24  ST   R1, 0x10
-B0C4    // 25  LD   R0, 0xC4
-5300    // 26  AND  R0, R3
-E325    // 27  BRNZ wait_rx1
-B4D8    // 28  LD   R1, 0xD8
-C411    // 29  ST   R1, 0x11
-B0C4    // 2A  LD   R0, 0xC4
-5300    // 2B  AND  R0, R3
-E32A    // 2C  BRNZ wait_rx2
-B4D8    // 2D  LD   R1, 0xD8
-C412    // 2E  ST   R1, 0x12
-B0C4    // 2F  LD   R0, 0xC4
-5300    // 30  AND  R0, R3
-E32F    // 31  BRNZ wait_rx3
-B4D8    // 32  LD   R1, 0xD8
-C413    // 33  ST   R1, 0x13
-B0C4    // 34  LD   R0, 0xC4
-5300    // 35  AND  R0, R3
-E334    // 36  BRNZ wait_rx4
-B4D8    // 37  LD   R1, 0xD8
-C414    // 38  ST   R1, 0x14
-B0C4    // 39  LD   R0, 0xC4
-5300    // 3A  AND  R0, R3
-E339    // 3B  BRNZ wait_rx5
-B4D8    // 3C  LD   R1, 0xD8
-C415    // 3D  ST   R1, 0x15
-B0C4    // 3E  LD   R0, 0xC4
-5300    // 3F  AND  R0, R3
-E33E    // 40  BRNZ wait_rx6
-B4D8    // 41  LD   R1, 0xD8
-C416    // 42  ST   R1, 0x16
-B0C4    // 43  LD   R0, 0xC4
-5300    // 44  AND  R0, R3
-E343    // 45  BRNZ wait_rx7
-B4D8    // 46  LD   R1, 0xD8
-C417    // 47  ST   R1, 0x17
-2003    // 48  LDI  R0, 0x03
-C0C0    // 49  ST   R0, 0xC0
-2802    // 4A  LDI  R2, 0x02
-B0C0    // 4B  LD   R0, 0xC0
-5200    // 4C  AND  R0, R2
-E34B    // 4D  BRNZ wait_srst
-2099    // 4E  LDI  R0, 0x99
-C0D4    // 4F  ST   R0, 0xD4
-B0C4    // 50  LD   R0, 0xC4
-5300    // 51  AND  R0, R3
-E350    // 52  BRNZ wait_post
-B4D8    // 53  LD   R1, 0xD8
-C418    // 54  ST   R1, 0x18
-20AA    // 55  LDI  R0, 0xAA
-C01F    // 56  ST   R0, 0x1F
-F000    // 57  HLT
+2000    // 00  LDI  R0, 0x00
+C020    // 01  ST   R0, 0x20
+C021    // 02  ST   R0, 0x21
+B0E0    // 03  LD   R0, 0xE0
+C000    // 04  ST   R0, 0x00
+B0E2    // 05  LD   R0, 0xE2
+C001    // 06  ST   R0, 0x01
+205A    // 07  LDI  R0, 0x5A
+C0DC    // 08  ST   R0, 0xDC
+20C3    // 09  LDI  R0, 0xC3
+C0DD    // 0A  ST   R0, 0xDD
+B4DC    // 0B  LD   R1, 0xDC
+C402    // 0C  ST   R1, 0x02
+B4DD    // 0D  LD   R1, 0xDD
+C403    // 0E  ST   R1, 0x03
+2001    // 0F  LDI  R0, 0x01
+C0C0    // 10  ST   R0, 0xC0
+C0CC    // 11  ST   R0, 0xCC
+2011    // 12  LDI  R0, 0x11
+C0D4    // 13  ST   R0, 0xD4
+2022    // 14  LDI  R0, 0x22
+C0D4    // 15  ST   R0, 0xD4
+2033    // 16  LDI  R0, 0x33
+C0D4    // 17  ST   R0, 0xD4
+2044    // 18  LDI  R0, 0x44
+C0D4    // 19  ST   R0, 0xD4
+2055    // 1A  LDI  R0, 0x55
+C0D4    // 1B  ST   R0, 0xD4
+2066    // 1C  LDI  R0, 0x66
+C0D4    // 1D  ST   R0, 0xD4
+2077    // 1E  LDI  R0, 0x77
+C0D4    // 1F  ST   R0, 0xD4
+2088    // 20  LDI  R0, 0x88
+C0D4    // 21  ST   R0, 0xD4
+0001    // 22  EI
+B020    // 23  LD   R0, 0x20
+2408    // 24  LDI  R1, 0x08
+4100    // 25  SUB  R0, R1
+E323    // 26  BRNZ idle_rx
+0002    // 27  DI
+2003    // 28  LDI  R0, 0x03
+C0C0    // 29  ST   R0, 0xC0
+2802    // 2A  LDI  R2, 0x02
+B0C0    // 2B  LD   R0, 0xC0
+5200    // 2C  AND  R0, R2
+E32B    // 2D  BRNZ wait_srst
+2099    // 2E  LDI  R0, 0x99
+C0D4    // 2F  ST   R0, 0xD4
+0001    // 30  EI
+B020    // 31  LD   R0, 0x20
+2409    // 32  LDI  R1, 0x09
+4100    // 33  SUB  R0, R1
+E331    // 34  BRNZ idle_post
+0002    // 35  DI
+20AA    // 36  LDI  R0, 0xAA
+C01F    // 37  ST   R0, 0x1F
+F000    // 38  HLT
 0000
 0000
 0000
@@ -159,31 +128,62 @@ F000    // 57  HLT
 0000
 0000
 0000
-0000
-0000
-0000
-0000
-0000
-0000
-0000
-0000
-0000
-0000
-0000
-0000
-0000
-0000
-0000
-0000
-0000
-0000
-0000
-0000
-0000
-0000
-0000
-0000
-0000
+C0B0    // 80  ST   R0, 0xB0
+C4B1    // 81  ST   R1, 0xB1
+C8B2    // 82  ST   R2, 0xB2
+B021    // 83  LD   R0, 0x21
+2401    // 84  LDI  R1, 0x01
+3100    // 85  ADD  R0, R1
+C021    // 86  ST   R0, 0x21
+B0C4    // 87  LD   R0, 0xC4
+2808    // 88  LDI  R2, 0x08
+5200    // 89  AND  R0, R2
+E3B2    // 8A  BRNZ isr_done
+B4D8    // 8B  LD   R1, 0xD8
+B020    // 8C  LD   R0, 0x20
+2801    // 8D  LDI  R2, 0x01
+3200    // 8E  ADD  R0, R2
+C020    // 8F  ST   R0, 0x20
+4200    // 90  SUB  R0, R2
+E0A2    // 91  BRZ  st_rx0
+4200    // 92  SUB  R0, R2
+E0A4    // 93  BRZ  st_rx1
+4200    // 94  SUB  R0, R2
+E0A6    // 95  BRZ  st_rx2
+4200    // 96  SUB  R0, R2
+E0A8    // 97  BRZ  st_rx3
+4200    // 98  SUB  R0, R2
+E0AA    // 99  BRZ  st_rx4
+4200    // 9A  SUB  R0, R2
+E0AC    // 9B  BRZ  st_rx5
+4200    // 9C  SUB  R0, R2
+E0AE    // 9D  BRZ  st_rx6
+4200    // 9E  SUB  R0, R2
+E0B0    // 9F  BRZ  st_rx7
+C418    // A0  ST   R1, 0x18
+D087    // A1  JMP  isr_drain_loop
+C410    // A2  ST   R1, 0x10
+D087    // A3  JMP  isr_drain_loop
+C411    // A4  ST   R1, 0x11
+D087    // A5  JMP  isr_drain_loop
+C412    // A6  ST   R1, 0x12
+D087    // A7  JMP  isr_drain_loop
+C413    // A8  ST   R1, 0x13
+D087    // A9  JMP  isr_drain_loop
+C414    // AA  ST   R1, 0x14
+D087    // AB  JMP  isr_drain_loop
+C415    // AC  ST   R1, 0x15
+D087    // AD  JMP  isr_drain_loop
+C416    // AE  ST   R1, 0x16
+D087    // AF  JMP  isr_drain_loop
+C417    // B0  ST   R1, 0x17
+D087    // B1  JMP  isr_drain_loop
+2030    // B2  LDI  R0, 0x30
+C0C4    // B3  ST   R0, 0xC4
+B0B0    // B4  LD   R0, 0xB0
+B4B1    // B5  LD   R1, 0xB1
+B8B2    // B6  LD   R2, 0xB2
+0003    // B7  RETI
 0000
 0000
 0000
