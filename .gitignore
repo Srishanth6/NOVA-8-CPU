@@ -7,3 +7,4 @@ eco/vcd/
 eco/logs/
 eco/toggles/
 eco/netlist/
+soc/sim/

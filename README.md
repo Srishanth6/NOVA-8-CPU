@@ -55,6 +55,7 @@ Quick opcode list:
 | `synth/`        | Yosys scripts `synth.ys` and `gls.ys`, raw reports and `report.md` |
 | `docs/`         | architecture and ISA documentation, Eco results, `screenshots/` |
 | `eco/`          | Eco measurement scripts (toggle counting, activity testbench, results per step) |
+| `soc/`          | NOVA-8 connected to the AXI4-Lite-Async-FIFO peripheral (dual-clock mini-SoC) |
 | `results/`      | my own saved simulation logs, synthesis outputs and GTKWave screenshots |
 | `assembler.py`  | the NOVA-8 assembler |
 | `run.ps1`       | build script for Windows PowerShell |
@@ -382,6 +383,15 @@ in those corners, but a real signoff would fix these with more buffering.
 
 The configuration, the reports and how to run it again are in
 [asic/](asic/README.md). The GDSII file (12.9 MB) is not committed.
+
+## Dual-clock mini-SoC with AXI4-Lite-Async-FIFO
+
+The `soc/` folder connects NOVA-8 to my
+[AXI4-Lite-Async-FIFO](https://github.com/Srishanth6/AXI4-Lite-Async-FIFO) peripheral
+(copied from commit `f19e25f`) through an 8-bit MMIO to 32-bit AXI4-Lite master
+bridge. NOVA-8 runs on `aclk` and pushes and reads bytes through the async FIFOs
+to a `pclk` peripheral, including the 4-phase soft reset. The standalone CPU is
+unchanged. Details and results are in [soc/README.md](soc/README.md).
 
 ## Known limitations of v1
 
