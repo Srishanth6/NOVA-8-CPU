@@ -20,6 +20,8 @@ RTL_FILES=(
   rtl/reg_file.v
   soc/rtl/nova8_soc_control.v
   soc/rtl/nova8_axi4lite_bridge.v
+  soc/rtl/axi4lite_decoder.v
+  soc/rtl/axi4lite_timer.v
   soc/rtl/nova8_soc_core.v
   soc/rtl/nova8_axi_soc_top.v
   soc/rtl/axi4lite_peripheral/cdc_sync.v

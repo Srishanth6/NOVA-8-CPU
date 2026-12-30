@@ -23,7 +23,9 @@
 
 `timescale 1ns / 1ps
 
-module axi4lite_sva_checker (
+module axi4lite_sva_checker #(
+    parameter bit ALLOW_DECERR = 1'b0
+) (
     input logic        aclk,
     input logic        aresetn,
     input logic        pclk,
@@ -72,6 +74,7 @@ module axi4lite_sva_checker (
 
     localparam logic [1:0] RESP_OKAY   = 2'b00;
     localparam logic [1:0] RESP_SLVERR = 2'b10;
+    localparam logic [1:0] RESP_DECERR = 2'b11;
 
     // Set by the testbench around an intentional protocol violation so the
     // master-side stability checks can be shown to fire. Left at 0 in normal runs.
@@ -159,7 +162,7 @@ module axi4lite_sva_checker (
 
     a_bresp_legal: assert property (
         @(posedge aclk) disable iff (!aresetn)
-        s_axi_bvalid |-> (s_axi_bresp == RESP_OKAY || s_axi_bresp == RESP_SLVERR)
+        s_axi_bvalid |-> (s_axi_bresp == RESP_OKAY || s_axi_bresp == RESP_SLVERR || (ALLOW_DECERR && s_axi_bresp == RESP_DECERR))
     ) else begin
         fail_count++;
         $error("Illegal BRESP %b", s_axi_bresp);
@@ -213,7 +216,7 @@ module axi4lite_sva_checker (
 
     a_rresp_legal: assert property (
         @(posedge aclk) disable iff (!aresetn)
-        s_axi_rvalid |-> (s_axi_rresp == RESP_OKAY || s_axi_rresp == RESP_SLVERR)
+        s_axi_rvalid |-> (s_axi_rresp == RESP_OKAY || s_axi_rresp == RESP_SLVERR || (ALLOW_DECERR && s_axi_rresp == RESP_DECERR))
     ) else begin
         fail_count++;
         $error("Illegal RRESP %b", s_axi_rresp);

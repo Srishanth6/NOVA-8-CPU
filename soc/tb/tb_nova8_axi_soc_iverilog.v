@@ -138,6 +138,9 @@ module tb_nova8_axi_soc_iverilog;
         check_byte(dut.u_cpu.u_ram.mem[8'h17], 8'h2D, "RX[7]");
         check_byte(dut.u_cpu.u_ram.mem[8'h18], 8'h3C, "RX_POST_RST");
         check_byte(dut.u_cpu.u_ram.mem[8'h1F], 8'hAA, "DONE_MARKER");
+        check_byte(dut.u_cpu.u_ram.mem[8'h20], 8'h09, "RX_COUNT");
+        if (dut.u_cpu.u_ram.mem[8'h22] >= 8'h03) pass_cnt = pass_cnt + 1;
+        else begin fail_cnt = fail_cnt + 1; $display("FAIL timer_ticks=%0d", dut.u_cpu.u_ram.mem[8'h22]); end
 
         if (periph_tx_seen == 9 && periph_rx_sent == 9) pass_cnt = pass_cnt + 1;
         else begin fail_cnt = fail_cnt + 1; $display("FAIL periph counts %0d/%0d", periph_tx_seen, periph_rx_sent); end
