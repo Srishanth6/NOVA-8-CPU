@@ -1,0 +1,37 @@
+{
+  "DESIGN_NAME": "nova8_axi_soc_top",
+  "VERILOG_FILES": [
+    "dir::rtl/alu.v",
+    "dir::rtl/clock_gate.v",
+    "dir::rtl/data_ram.v",
+    "dir::rtl/instr_rom.v",
+    "dir::rtl/ir.v",
+    "dir::rtl/pc.v",
+    "dir::rtl/reg_file.v",
+    "dir::soc/rtl/nova8_soc_control.v",
+    "dir::soc/rtl/nova8_soc_core.v",
+    "dir::soc/rtl/nova8_axi4lite_bridge.v",
+    "dir::soc/rtl/axi4lite_decoder.v",
+    "dir::soc/rtl/axi4lite_timer.v",
+    "dir::soc/rtl/axi4lite_peripheral/cdc_sync.v",
+    "dir::soc/rtl/axi4lite_peripheral/async_fifo.v",
+    "dir::soc/rtl/axi4lite_peripheral/axi4lite_slave.v",
+    "dir::soc/rtl/axi4lite_peripheral/axi4lite_async_fifo_top.v",
+    "dir::soc/rtl/nova8_axi_soc_top.v"
+  ],
+  "CLOCK_PORT": "aclk",
+  "CLOCK_PERIOD": 25,
+  "PNR_SDC_FILE": "dir::soc/asic/soc.sdc",
+  "SIGNOFF_SDC_FILE": "dir::soc/asic/soc.sdc",
+  "FP_CORE_UTIL": 38,
+  "RSZ_CORNERS": [
+    "nom_tt_025C_1v80",
+    "nom_ss_100C_1v60",
+    "nom_ff_n40C_1v95",
+    "min_ss_100C_1v60",
+    "max_ss_100C_1v60"
+  ],
+  "MAX_FANOUT_CONSTRAINT": 16,
+  "RUN_POST_GRT_DESIGN_REPAIR": true,
+  "SYNTH_HIERARCHY_MODE": "deferred_flatten"
+}
