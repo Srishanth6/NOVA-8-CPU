@@ -398,6 +398,34 @@ across all 9 corners, 0 Magic/KLayout DRC, 0 antenna, and clean Netgen LVS
 (663.5 × 674.2 µm die). The standalone CPU is unchanged (278/278 tests). Full
 memory map, waveforms, and ASIC signoff reports are in [soc/README.md](soc/README.md).
 
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 350, "nodeSpacing": 30, "rankSpacing": 35}} }%%
+flowchart TB
+  subgraph aclk_domain["aclk domain - 40 MHz"]
+    cpu["NOVA-8 SoC core<br/>Local 256x8 Data RAM at 0x00 to 0xBF<br/>MMIO stall"]
+    bridge["MMIO to AXI4-Lite bridge"]
+    dec["1-to-2 decoder<br/>SOC_IRQ_PEND at 0xEC<br/>DECERR at 0xE4 to 0xEB"]
+    fifo["Slave 0<br/>AXI4-Lite-Async-FIFO"]
+    timer["Slave 1 - Timer"]
+    irq_or["OR"]
+    cpu <-->|"MMIO - 0xC0 to 0xFF"| bridge
+    bridge <-->|"AXI4-Lite"| dec
+    dec <-->|"0xC0 to 0xE3"| fifo
+    dec <-->|"0xF0 to 0xFF"| timer
+    fifo -.->|"fifo_irq"| irq_or
+    timer -.->|"timer_irq"| irq_or
+    irq_or -.->|"irq"| cpu
+  end
+  subgraph pclk_domain["pclk domain - 28.57 MHz"]
+    ext["TX / RX peripheral side"]
+  end
+  fifo <-->|"TX and RX 16x32 async FIFOs"| ext
+```
+
+The SoC still has some electrical rule violations (slew, capacitance, and fanout)
+after the SKY130 flow, its memories are flip-flops rather than SRAM macros, and it
+has not been tested on an FPGA. See [SoC limitations and future work](soc/README.md#limitations-and-future-work).
+
 ## Known limitations of v1
 
 - No indirect addressing: addresses are always the imm8 field, so array loops

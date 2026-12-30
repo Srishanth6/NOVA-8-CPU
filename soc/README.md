@@ -13,19 +13,41 @@ AXI4-Lite-Async-FIFO at commit `f19e25f` (only Verilator lint comments added in
 
 ## Architecture
 
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 350, "nodeSpacing": 30, "rankSpacing": 35}} }%%
+flowchart TB
+  subgraph aclk_domain["aclk domain - 40 MHz"]
+    core["NOVA-8 SoC core - nova8_soc_core<br/>Local Data RAM 256x8 at 0x00 to 0xBF<br/>Stalls on MMIO until mmio_ready<br/>EI / DI / RETI, interrupt vector 0x80"]
+    bridge["MMIO to AXI4-Lite bridge<br/>nova8_axi4lite_bridge - 8 to 32 bits"]
+    dec["1-to-2 decoder - axi4lite_decoder<br/>SOC_IRQ_PEND at 0xEC<br/>DECERR at 0xE4 to 0xEB"]
+    fifo_a["Slave 0 - AXI4-Lite-Async-FIFO<br/>axi4lite_slave and control registers"]
+    timer["Slave 1 - Timer<br/>axi4lite_timer"]
+    irq_or["OR"]
+    core <-->|"mmio_* - 0xC0 to 0xFF"| bridge
+    bridge <-->|"AXI4-Lite - axi_*"| dec
+    dec <-->|"0xC0 to 0xE3 - s0_*"| fifo_a
+    dec <-->|"0xF0 to 0xFF - s1_*"| timer
+    fifo_a -.->|"fifo_irq"| irq_or
+    timer -.->|"timer_irq"| irq_or
+  end
+  subgraph cdc["Slave 0 - axi4lite_async_fifo_top"]
+    txfifo["u_tx_fifo - 16x32 async FIFO<br/>aclk to pclk - Gray pointers, 2-FF sync"]
+    rxfifo["u_rx_fifo - 16x32 async FIFO<br/>pclk to aclk - Gray pointers, 2-FF sync"]
+  end
+  subgraph pclk_domain["pclk domain - 28.57 MHz"]
+    ext["External peripheral side<br/>echo model in testbench"]
+  end
+  fifo_a --> txfifo
+  txfifo -->|"tx_valid, tx_data, tx_ready"| ext
+  ext -->|"rx_valid, rx_data, rx_ready"| rxfifo
+  rxfifo --> fifo_a
+  irq_or -.->|"irq"| core
 ```
-  aclk domain (40 MHz)                                |  pclk domain (28.6 MHz)
-                                                      |
-  +-----------+  MMIO   +---------+   +-----------+   |   +----------------------+
-  | NOVA-8    | 0xC0-FF | AXI4-   |   | 1-to-2    |---+-->| Slave 0: Async-FIFO  |--> tx_*
-  | soc core  |-------->| Lite    |-->| AXI4-Lite |   |   | (TX & RX 16x32 CDC)  |<-- rx_*
-  | (IRQ/RETI)|  wait   | bridge  |   | decoder   |   |   +----------------------+
-  +-----------+         +---------+   | (+IRQ_PEND|   |             | fifo_irq
-        ^                             |  +DECERR) |---+-->+---------+------------+
-        | irq = fifo_irq | timer_irq  +-----------+       | Slave 1: Timer       |
-        +-------------------------------------------------| (CTRL/LOAD/CNT/STAT) |
-                                                          +----------------------+
-```
+
+Addresses in the diagram are CPU addresses; see the memory map below for the
+corresponding AXI offsets. Solid lines are data paths and dashed lines are
+interrupts. The TX and RX FIFO blocks belong to Slave 0 and cross between the
+two clock domains.
 
 - `nova8_soc_core.v` & `nova8_soc_control.v`: reuses the standalone datapath
   modules (`pc`, `instr_rom`, `ir`, `reg_file`, `alu`, `data_ram`, `clock_gate`)
@@ -138,7 +160,9 @@ and the 4-phase soft-reset handshake.
 | Detailed routing DRC / Magic DRC / KLayout DRC | 0 / 0 / 0 |
 | Netgen LVS | 0 errors (circuits match) |
 | Antenna violations (nets / pins) | 0 / 0 |
-| Remaining electrical DRVs (`nom_tt` / worst `max_ss`) | Slew: 0 / 1,086 · Cap: 41 / 48 · Fanout: 33 / 33 |
+| Remaining electrical DRVs (`nom_tt_025C_1v80`) | Slew: 0 · Cap: 41 · Fanout: 33 |
+| Remaining electrical DRVs (`max_ss_100C_1v60`) | Slew: 1,086 · Cap: 46 · Fanout: 33 |
+| Remaining electrical DRVs (worst across all corners) | Slew: 1,086 · Cap: 48 · Fanout: 33 |
 
 Note: the remaining max slew, max cap, and max fanout flags occur mainly on high-fanout
 reset/RAM-select nets (setup and hold still close with WNS = 0 across all 9 corners).
@@ -147,3 +171,44 @@ The 24 MB GDSII file (`soc/asic/gds/nova8_axi_soc_top.gds`) is kept local and gi
 ![Dual-clock mini-SoC SKY130 full-chip layout](asic/images/nova8_soc_layout.png)
 
 ![Dual-clock mini-SoC SKY130 zoomed layout](asic/images/nova8_soc_layout_zoom.png)
+
+## Limitations and future work
+
+- **Electrical rule violations:** Some max slew, max capacitance, and max fanout
+  violations remain after the SKY130 flow. At `max_ss_100C_1v60` there are 1,086
+  max slew, 46 max capacitance, and 33 max fanout violations. At
+  `nom_tt_025C_1v80` the counts are 0, 41, and 33. The highest capacitance count
+  across all corners is 48, at `max_ff_n40C_1v95`. Most of the slow-corner slew
+  violations are in the Data RAM and FIFO logic (822 of 1,086). Setup and hold
+  have 0 violations in all 9 corners. See [metrics.json](asic/reports/metrics.json).
+- **Memory implementation:** The 256×8 Data RAM and both 16×32 FIFOs are built
+  from flip-flops; the layout uses no SRAM macros. The Data RAM and FIFOs store a
+  total of 3,072 bits, and sequential elements account for 67.78% of the
+  synthesized chip area. The die is 447,378 µm², and power is 6.06 mW at `nom_tt_025C_1v80`.
+- **Clock-domain crossing checks:** [`soc.sdc`](asic/soc.sdc) declares `aclk` and
+  `pclk` as asynchronous with `set_clock_groups -asynchronous`, so timing
+  analysis does not check the paths between them. CDC safety depends on the
+  Gray-coded FIFO pointers, 2-FF synchronizers, and the 4-phase soft-reset
+  handshake, which were checked in simulation rather than with a formal CDC tool.
+  The [AXI4-Lite-Async-FIFO XDC constraints](https://github.com/Srishanth6/AXI4-Lite-Async-FIFO/blob/main/constraints/gray_pointer_cdc.xdc)
+  have not been run in Vivado.
+- **Interrupts:** Both interrupt sources share one line and one handler at
+  `0x80`. There is only one saved PC and flags register, so the hardware does not
+  support nested interrupts, and there is no hardware priority between the FIFO
+  and the timer. The firmware reads `SOC_IRQ_PEND` to see which one fired.
+- **8-bit data access:** NOVA-8 is an 8-bit CPU, so the bridge transfers one byte
+  per CPU load or store. A write to `TX_DATA` zero-extends that byte to a 32-bit
+  word.
+- **No FPGA test yet:** The SoC has not been tested on FPGA hardware. The results
+  here come from RTL simulation with Verilator and SVA, simulation with Icarus
+  Verilog, Yosys synthesis, and the SKY130 static timing and physical checks.
+
+### Future work
+
+- Replace the flip-flop memories with SKY130 SRAM macros, for example generated
+  with OpenRAM.
+- Clear the remaining electrical violations by adding buffers and resizing cells,
+  especially around the Data RAM.
+- Bring the SoC up on an FPGA and check the FIFO timing constraints in Vivado.
+- Add formal property checks for the bridge and decoder using SymbiYosys.
+- Add nested interrupts and hardware interrupt priority.
