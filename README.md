@@ -392,7 +392,7 @@ AXI4-Lite bridge, a 1-to-2 AXI4-Lite address decoder (with `SOC_IRQ_PEND` and
 `DECERR`), my [AXI4-Lite-Async-FIFO](https://github.com/Srishanth6/AXI4-Lite-Async-FIFO)
 peripheral (`aclk` <-> `pclk`), and an AXI4-Lite countdown timer. It passes 36/36
 checks across 4 clock ratios with 3-port live SVA (0 failures), 19/19 Icarus checks,
-0 Verilator lint warnings, 0 Yosys latches (11,869 cells, 3,800 FFs), and closes
+0 Verilator lint warnings, 0 Yosys latches (11,875 cells, 3,801 FFs), and closes
 SKY130 RTL-to-GDSII signoff at 40 MHz (`aclk`) / 28.57 MHz (`pclk`) with WNS=0
 across all 9 corners, 0 Magic/KLayout DRC, 0 antenna, and clean Netgen LVS
 (663.5 × 674.2 µm die). The standalone CPU is unchanged (278/278 tests). Full
