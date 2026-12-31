@@ -62,6 +62,19 @@ for f in soc/sim/run_fast_to_slow.log soc/sim/run_slow_to_fast.log soc/sim/run_s
   grep -q "^RESULT: PASS" "$f" || { echo "FAILED: $f"; exit 1; }
 done
 
+echo "[3b/5] Icarus Verilog directed tests for the AXI4-Lite FIFO peripheral"
+PERIPH_RTL=(
+  soc/rtl/axi4lite_peripheral/cdc_sync.v
+  soc/rtl/axi4lite_peripheral/async_fifo.v
+  soc/rtl/axi4lite_peripheral/axi4lite_slave.v
+  soc/rtl/axi4lite_peripheral/axi4lite_async_fifo_top.v
+)
+for t in tb_soft_reset_gap tb_domain_reset tb_enable_tx_valid; do
+  iverilog -g2012 -Wall -o soc/sim/${t}.vvp "${PERIPH_RTL[@]}" soc/tb/${t}.sv
+  vvp soc/sim/${t}.vvp | tee soc/sim/${t}.log
+  grep -q "SUMMARY: .* 0 failed" soc/sim/${t}.log || { echo "FAILED: ${t}"; exit 1; }
+done
+
 echo "[4/5] Icarus Verilog end-to-end SoC simulation"
 iverilog -g2012 -Wall -o soc/sim/tb_soc.vvp "${RTL_FILES[@]}" soc/tb/tb_nova8_axi_soc_iverilog.v
 vvp soc/sim/tb_soc.vvp | tee soc/sim/run_iverilog.log

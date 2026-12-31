@@ -135,7 +135,6 @@ module axi4lite_async_fifo_top #(
 
     // soft_rst_active stays high in the aclk domain until the level handshake
     // has fully returned, so the request cannot be missed across clock ratios.
-    wire soft_rst_active = soft_busy;
     wire soft_busy_pclk;
     wire soft_req_pulse = reg_wr_en && (reg_wr_addr == ADDR_CTRL) &&
                           reg_wr_strb[0] && reg_wr_data[1];
@@ -170,11 +169,21 @@ module axi4lite_async_fifo_top #(
     // local acknowledge has dropped after the request is released.
     assign pclk_soft_rst = soft_req_sync | soft_ack_lvl;
 
+    // A reset in either clock domain resets both sides of both FIFOs. Resetting
+    // only one side would leave the pointers out of step, and old words would
+    // show up again. The combined reset asserts asynchronously and each domain
+    // releases it through its own reset synchronizer.
+    wire fifo_domain_arst_n = aresetn & presetn;
+
     // Synchronized resets for both clock domains (async-assert, sync-deassert)
-    wire fifo_aclk_arst_n = aresetn & ~soft_busy;
-    wire fifo_pclk_arst_n = presetn & ~pclk_soft_rst;
+    wire fifo_aclk_arst_n = fifo_domain_arst_n & ~soft_busy;
+    wire fifo_pclk_arst_n = fifo_domain_arst_n & ~pclk_soft_rst;
     wire fifo_aclk_rst_n;
     wire fifo_pclk_rst_n;
+
+    // fifo_aclk_rst_n is released two aclk cycles after soft_busy drops (reset
+    // synchronizer), so keep blocking until the aclk FIFO side is really out of reset.
+    wire soft_rst_active = soft_busy | ~fifo_aclk_rst_n;
 
     rst_sync #(.STAGES(2)) u_rst_sync_aclk (
         .clk    (aclk),
@@ -228,7 +237,23 @@ module axi4lite_async_fifo_top #(
                      !tx_wfull && !soft_rst_active;
     assign rx_rinc = reg_rd_en && (reg_rd_addr == ADDR_RX_DATA) && !rx_rempty && !soft_rst_active;
 
-    assign tx_valid = enable_pclk && !tx_rempty && !soft_busy_pclk;
+    // Once a word is offered on tx_valid, keep it there until the peripheral
+    // accepts it, even if ENABLE is cleared in the meantime. ENABLE only stops
+    // the next word from being offered. A reset or soft reset clears the hold.
+    reg tx_pending;
+
+    always @(posedge pclk or negedge fifo_pclk_rst_n) begin
+        if (!fifo_pclk_rst_n)
+            tx_pending <= 1'b0;
+        else if (soft_busy_pclk)
+            tx_pending <= 1'b0;
+        else if (tx_valid && tx_ready)
+            tx_pending <= 1'b0;
+        else if (tx_valid)
+            tx_pending <= 1'b1;
+    end
+
+    assign tx_valid = !tx_rempty && !soft_busy_pclk && (enable_pclk || tx_pending);
     assign tx_rinc  = tx_valid && tx_ready;
 
     assign rx_ready = enable_pclk && !rx_wfull && !soft_busy_pclk;
