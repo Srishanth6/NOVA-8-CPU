@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: CPU tests and mini-SoC simulation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The SoC testbench uses SVA and lint pragmas that need a recent Verilator,
+      # so use a pinned OSS CAD Suite build instead of the apt packages.
+      - name: Install OSS CAD Suite (Icarus Verilog, Verilator, Yosys)
+        run: |
+          curl -sSL -o oss-cad-suite.tgz https://github.com/YosysHQ/oss-cad-suite-build/releases/download/2026-11-10/oss-cad-suite-linux-x64-20261110.tgz
+          sudo tar -xzf oss-cad-suite.tgz -C /opt
+          echo "/opt/oss-cad-suite/bin" >> "$GITHUB_PATH"
+
+      - name: Tool versions
+        run: |
+          iverilog -V 2>&1 | head -n 1
+          verilator --version
+          yosys -V
+
+      - name: CPU testbenches (make test)
+        run: make test
+
+      - name: Mini-SoC simulation (4 clock ratios, directed FIFO tests, Icarus, Yosys)
+        run: ./soc/run_soc.sh
