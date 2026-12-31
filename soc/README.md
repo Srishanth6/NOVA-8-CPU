@@ -128,8 +128,8 @@ Run everything from the repo root:
   Slave 0 (FIFO + FIFO invariants), and Slave 1 (Timer): **0 failures** on all 4 ratios.
 - **Icarus Verilog**: **19/19** checks passed.
 - **Verilator `-Wall` lint**: **0 warnings**.
-- **Yosys synthesis (`nova8_axi_soc_top`)**: **11,875 cells**, **3,801 flip-flops**, **0 latches** (after the FIFO fixes below; it was 11,869 cells and 3,800 flip-flops before).
-- **Directed FIFO tests** (`soc/tb/tb_soft_reset_gap.sv`, `soc/tb/tb_domain_reset.sv`, `soc/tb/tb_enable_tx_valid.sv`, run by `soc/run_soc.sh`): 13, 15 and 65 checks passed, 0 failed. Each one fails on the FIFO RTL from before the fixes.
+- **Yosys synthesis (`nova8_axi_soc_top`)**: **11,878 cells**, **3,801 flip-flops**, **0 latches** (after the `TX_OVERFLOW` reset fix; it was 11,875 cells and 3,801 flip-flops after the earlier FIFO fixes, and 11,869 cells and 3,800 flip-flops before those).
+- **Directed FIFO tests** (`soc/tb/tb_soft_reset_gap.sv`, `soc/tb/tb_domain_reset.sv`, `soc/tb/tb_enable_tx_valid.sv`, run by `soc/run_soc.sh`): 21, 15 and 65 checks passed, 0 failed. Each one fails on the FIFO RTL from before the fixes.
 - **Standalone CPU (`make test`)**: **278/278** unchanged.
 
 ![Mini-SoC verification terminal run](images/soc_terminal.png)
@@ -178,8 +178,8 @@ The 24 MB GDSII file (`soc/asic/gds/nova8_axi_soc_top.gds`) is kept local and gi
 The AXI4-Lite FIFO copy in `soc/rtl/axi4lite_peripheral/` now has the same three fixes as the
 [AXI4-Lite-Async-FIFO](https://github.com/Srishanth6/AXI4-Lite-Async-FIFO) repo:
 
-- A `TX_DATA` write right after a soft reset, while the `aclk` FIFO side is still held in reset by the reset synchronizer, now returns `SLVERR` instead of being lost.
-- A reset on `aresetn` or `presetn` alone now resets both sides of both FIFOs, so old words cannot come back.
+- A `TX_DATA` write right after a soft reset, while the `aclk` FIFO side is still held in reset by the reset synchronizer, now returns `SLVERR` instead of being lost. That rejected write does not set `TX_OVERFLOW`, because the FIFO is not full. A real overflow still sets `TX_OVERFLOW`.
+- A reset on `aresetn` or `presetn` alone now resets both sides of both FIFOs, so old words cannot come back. A reset in either domain therefore clears both FIFOs, so any queued data is lost even if only one side was reset. That is intentional: the old behaviour could replay words that had already been read, or offer uninitialized words, which is worse than losing data that the reset side can no longer trust.
 - A word already offered on `tx_valid` stays offered until `tx_ready` accepts it, even if `ENABLE` is cleared.
 
 The SKY130 RTL-to-GDSII results in this README and in `soc/asic/` were produced from the commit before these fixes (`387618d`). The flow has not been rerun on the fixed RTL.
